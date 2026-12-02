@@ -4,6 +4,7 @@
 
 | Issue | Time spent | Iterations until tests pass | Reviewer findings (real / false) | Manual fixes |
 |---|---|---|---|---|
+| #38 | not measured | 1 (6 end-to-end tests passed first time) | 1 real / 0 false | 0 |
 | #8 | not measured | 1 (55 tests passed after first implementation; review fixes passed 58) | 4 real / 0 false | 0 |
 | #6 | not measured | 1 (50 tests passed after first implementation; rework after review passed 52) | 3 real / 0 false | 0 |
 | #5 | not measured | 1 (38 tests passed first time after implementing; 2 more went red then green for the review fixes) | 2 real / 0 false | 0 |
@@ -111,6 +112,13 @@ One entry per feature, five lines.
 - I had to correct: nothing noted from the user on the feature.
 - Changed in the workflow because of it: nothing yet.
 - Would do differently: test loading and focus states from the start.
+
+### #38 End-to-end tests with Playwright
+- Asked for: tests that can run after each deployment.
+- Claude did: 6 browser tests, config, npm run test:e2e, GitHub Actions workflow, README note; reviewer ran.
+- I had to correct: nothing noted from the user.
+- Changed in the workflow because of it: added end-to-end tests.
+- Would do differently: check where a secret is sent before writing the config.
 
 ### #<issue> <title>
 - Asked for:
