@@ -1,5 +1,5 @@
 {
   "name": "feature-workflow",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A test-first feature workflow skill, a reviewer agent, and a hook that runs the tests after edits."
 }
