@@ -2,3 +2,8 @@
 export class NewerDataError extends Error {
   name = "NewerDataError";
 }
+
+// The stored data is not in any shape this app can read.
+export class UnreadableDataError extends Error {
+  name = "UnreadableDataError";
+}

@@ -41,6 +41,37 @@ describe("storage errors", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("newer version of this app. Reload");
   });
 
+  it("says unreadable data is untouched, and offers no way to overwrite it", async () => {
+    window.localStorage.setItem(STORAGE_KEY, "{not json");
+    render(<BoardLoader />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nothing was changed");
+    expect(screen.queryByRole("region", { name: "Saved" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add your first card" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Add card" })).toBeDisabled();
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe("{not json");
+  });
+
+  it("does not write when the data becomes unreadable after the load", async () => {
+    await renderWithCard();
+    window.localStorage.setItem(STORAGE_KEY, "null");
+    fireEvent.click(screen.getByRole("button", { name: "Move Acme, Dev to" }));
+    fireEvent.click(screen.getByRole("button", { name: "Applied" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nothing was changed");
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe("null");
+  });
+
+  it("shows the other cards and says one could not be read", async () => {
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ version: 2, cards: [card, { ...card, id: "2", status: "Ghosted" }] }),
+    );
+    render(<BoardLoader />);
+    expect(await screen.findByText("Acme")).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Storage warning" })).toHaveTextContent(
+      "Saved cards that could not be read: 1",
+    );
+  });
+
   it("keeps the form and its input open when a save fails", async () => {
     render(<BoardLoader />);
     fireEvent.click(await screen.findByRole("button", { name: "Add card" }));

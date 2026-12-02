@@ -5,6 +5,7 @@ import {
   STORAGE_KEY,
   migrate,
 } from "./local-storage-adapter";
+import { UnreadableDataError } from "./errors";
 import type { Card } from "./types";
 
 const card = (overrides: Partial<Card> = {}): Card => ({
@@ -99,9 +100,80 @@ describe("LocalStorageCardStore", () => {
     expect((await store.getCard("1"))?.followUpDate).toBe("2026-06-14");
   });
 
-  it("shows an empty board for corrupt JSON", async () => {
-    window.localStorage.setItem(STORAGE_KEY, "{not json");
-    expect(await store.listCards()).toEqual([]);
+  it.each([
+    ["{not json"],
+    [""],
+    ["null"],
+    ['"text"'],
+    ["5"],
+    ['{"version":1}'],
+    ['{"version":2,"cards":"x"}'],
+    ['{"version":1.5,"cards":[]}'],
+    ['{"version":2.5,"cards":[]}'],
+    ['{"version":-1,"cards":[]}'],
+    ['{"version":"2","cards":[]}'],
+    ['{"version":null,"cards":[]}'],
+  ])("refuses to read or overwrite stored text %j", async (text) => {
+    window.localStorage.setItem(STORAGE_KEY, text);
+    for (const call of [
+      () => store.listCards(),
+      () => store.getCard("1"),
+      () => store.countUnreadableCards(),
+      () => store.saveCard(card()),
+      () => store.moveCard("1", "Offer"),
+      () => store.deleteCard("1"),
+    ]) {
+      await expect(call()).rejects.toThrow(UnreadableDataError);
+    }
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe(text);
+  });
+
+  it.each([
+    ["an unknown status", { ...card({ id: "bad" }), status: "Ghosted" }],
+    ["no id", { ...card(), id: undefined }],
+    ["a number as company", { ...card({ id: "bad" }), company: 5 }],
+    ["no notes", { ...card({ id: "bad" }), notes: undefined }],
+    ["a null follow-up date", { ...card({ id: "bad" }), followUpDate: null }],
+    ["null instead of a card", null],
+    ["text instead of a card", "card"],
+  ])("hides but keeps an entry with %s", async (_, bad) => {
+    // As it reads back from storage.
+    const stored = JSON.parse(JSON.stringify(bad));
+    const good = card({ id: "good" });
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ version: 2, cards: [stored, good] }),
+    );
+    expect(await store.listCards()).toEqual([good]);
+    expect(await store.countUnreadableCards()).toBe(1);
+
+    const added = card({ id: "new" });
+    await store.saveCard(added);
+    await store.moveCard("good", "Offer");
+    await store.deleteCard("new");
+    await store.deleteCard("bad");
+
+    const raw = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "");
+    expect(raw.cards).toEqual([stored, { ...good, status: "Offer" }]);
+  });
+
+  it("keeps fields it does not know about", async () => {
+    const extra = { ...card(), salary: "100" };
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ version: 2, cards: [extra] }),
+    );
+    await store.moveCard("1", "Offer");
+    expect(await store.getCard("1")).toEqual({ ...extra, status: "Offer" });
+  });
+
+  it.each([0, 1, 2])("loads version %i data", async (version) => {
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ version, cards: [card()] }),
+    );
+    expect(await store.listCards()).toEqual([card()]);
+    expect(await store.countUnreadableCards()).toBe(0);
   });
 
   it("refuses to load data from a newer version", async () => {
