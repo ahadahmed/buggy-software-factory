@@ -4,7 +4,7 @@
 
 | Issue | Time spent | Iterations until tests pass | Reviewer findings (real / false) | Manual fixes |
 |---|---|---|---|---|
-| #12 | not measured | 1 (94 tests passed after first implementation; 98 after the review fixes) | 7 real / 0 false | 0 |
+| #12 | not measured | 1 (94 tests passed after first implementation; 98 after the review fixes) | 7 real / 0 false (6 fixed, 1 partly: #59) | 0 |
 | #16 | not measured | 2 (one existing schema test needed the new field; then 89 passed; 90 after the review fix) | 1 real / 0 false (plus 2 minor notes) | 0 |
 | #15 | not measured | 1 (79 unit tests and 8 end-to-end tests passed after first implementation) | 1 real / 0 false | 0 |
 | #14 | not measured | not recorded (71 unit tests passed before review; 73 after the review fixes) | 2 real / 0 false | 0 |
@@ -151,6 +151,13 @@ One entry per feature, five lines.
 - I had to correct: nothing from the user. The reviewer found seven problems, including a hook that would fail every edit in a fresh npm project.
 - Changed in the workflow because of it: the pieces can be installed elsewhere.
 - Would do differently: test the hook against a freshly initialised project from the start.
+
+### #57 Reviewer evaluation
+- Asked for: why the reviewer missed what the ponytail audit found, how it can improve, evaluation criteria, and a fix order.
+- Claude did: sorted the 16 issues by whether the reviewer had seen the code; wrote docs/reviewer-evaluation.md and docs/fix-plan.md.
+- I had to correct: an earlier claim that the plugin wording was fixed was false.
+- Changed in the workflow because of it: nothing yet; planned in #46 and #48.
+- Would do differently: prove each reviewer fix with a test or search before logging it.
 
 ## Session record up to 2026-12-02
 

@@ -47,7 +47,7 @@ flowchart LR
 
 - **Skill:** turns a feature request into a short plan, then tests and code in this repo's style.
 - **Test hook:** runs after each edit and blocks when tests fail.
-- **Reviewer subagent:** reads the diff with a few read-only tools and reports real problems only.
+- **Reviewer subagent:** reads the diff and reports real problems only. It is told not to edit; its tool list does not reliably enforce that (#46). See [how it has performed](docs/reviewer-evaluation.md).
 - **Miss log:** record every time the skill did not trigger, the reviewer missed or invented something, or the hook blocked wrongly.
 
 ## Build order

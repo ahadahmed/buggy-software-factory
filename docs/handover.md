@@ -40,6 +40,9 @@ Last updated: 2026-12-02. Read this first, then `AGENTS.md` and `README.md`.
 - Never change Vercel settings or account access from Claude. The Vercel connector is not authorized for this account scope.
 
 ## Open items
+
+Since this file was written, a full-repo audit opened #43 to #60. Work them in the order in [fix-plan.md](fix-plan.md). See [reviewer-evaluation.md](reviewer-evaluation.md). The rest of this file is out of date (#54).
+
 1. **Fresh-session checks (needed before #9, #10, #11, #21 can move to Done):**
    - #9: the `feature-workflow` skill triggers on three differently worded feature requests.
    - #10: the `reviewer` agent appears as a subagent type and returns `No issues found.` or real findings without editing files. The earlier test used a general-purpose agent, which had no Glob or Grep.
