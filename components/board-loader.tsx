@@ -17,6 +17,7 @@ import { DeleteConfirm } from "@/components/delete-confirm";
 import { restoreFocus } from "@/components/restore-focus";
 import { ExportButton } from "@/components/export-button";
 import { BackupControls } from "@/components/backup-controls";
+import { StatsHeader } from "@/components/stats-header";
 import { toIsoDate } from "@/lib/overdue";
 import {
   CardNotFoundError,
@@ -289,6 +290,7 @@ export function BoardLoader() {
           </button>
         </div>
       )}
+      <StatsHeader cards={cards} failed={!!loadError} skipped={skipped} />
       {!loadError && (
         <Board
           cards={filterCards(cards ?? [], filter)}

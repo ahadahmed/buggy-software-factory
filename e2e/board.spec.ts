@@ -124,6 +124,24 @@ test("filters by status and keeps the filter in the URL", async ({
   await expect(column(page, "Saved").getByText("Acme")).toBeVisible();
 });
 
+test("summarises all cards in the stats header", async ({ page }) => {
+  const stats = page.getByRole("group", { name: "Card statistics" });
+  await expect(stats).toContainText("Total0");
+  await expect(stats).toContainText("Application rateNot available");
+
+  await addCard(page, "Acme", "Engineer");
+  await addCard(page, "Globex", "Designer");
+  await page.getByRole("button", { name: "Move Globex, Designer to" }).click();
+  await page.getByRole("button", { name: "Offer", exact: true }).click();
+  await expect(stats).toContainText("Offer1");
+  await expect(stats).toContainText("Application rate50% (1 of 2)");
+
+  await page.getByLabel("Show").selectOption("offer");
+  await expect(column(page, "Saved")).toBeHidden();
+  await expect(stats).toContainText("Saved1");
+  await expect(stats).toContainText("Total2");
+});
+
 test("exports the cards as a CSV file", async ({ page }) => {
   await addCard(page, 'Acme, "Inc"', "Engineer");
   // The export holds every card, including ones the filter hides.

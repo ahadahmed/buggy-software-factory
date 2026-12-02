@@ -333,3 +333,11 @@ export default defineConfig({
 - I had to correct: nothing from the user.
 - Changed in the workflow because of it: nothing yet; the reviewer's refused git access is logged.
 - Would do differently: ask for a test of the step after each recovery in the first prompt.
+
+## #87 Stats header (2026-12-03)
+
+- Asked for: split the #20 backlog and delegate the next independent task.
+- Claude did: Sonnet at medium effort built it; the reviewer found no code defects.
+- I had to correct: nothing from the user.
+- Changed in the workflow because of it: nothing.
+- Would do differently: have the building agent write the short plan the skill asks for; it skipped it and read the Next.js guide late.
