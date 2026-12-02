@@ -17,7 +17,7 @@ Written 2026-12-02. Order follows the priority and effort table the user set. Ba
 | 11 | #56 runtime check tool | Medium / Low | **Done**: step 6 uses the browser tests |
 | 12 | #50 tests after deployment | Medium / Medium | **Done**: fixed by turning on `repository_dispatch` events in Vercel (user). No code change |
 | 13 | #53 page title | Low / Low | **Done** |
-| 14 | #60 stale overdue badge | Low / Low | |
+| 14 | #60 stale overdue badge | Low / Low | **Done**: refreshes when the tab becomes visible. A tab left visible over midnight is not covered |
 | 15 | #55 cleanups | Low / Low | **Done**: removed the mono font, `getCard` and the smoke test. Geist stays: the page uses it |
 | 16 | #54 README and handover | Low / Low | Last, so it describes the final state |
 
