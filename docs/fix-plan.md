@@ -1,0 +1,29 @@
+# Fix plan for the audit issues
+
+Written 2026-12-02. Order follows the priority and effort table the user set. Background: [reviewer-evaluation.md](reviewer-evaluation.md). One issue per branch and pull request.
+
+| Order | Issue | Priority / effort | Note |
+|---|---|---|---|
+| 1 | #44 hook tests the wrong checkout | Urgent / Low | First: it is the gate for everything after. Both copies, with a test |
+| 2 | #45 storage errors not shown | Urgent / Medium | Before #43, which can reuse the error message |
+| 3 | #43 unreadable data overwritten | Urgent / Medium | Include the non-integer version crash |
+| 4 | #51 CI on pull requests | High / Low | Requiring the check on `master` is a repository setting: needs the user |
+| 5 | #49 focus after delete | High / Low | |
+| 6 | #52 pin next-devtools | High / Low | |
+| 7 | #47 stale view overwrites | High / Medium | |
+| 8 | #46 reviewer tool limit | High / Medium | Decide first; it settles #48 and #59 |
+| 9 | #48 reviewer instructions | Medium / Low | Then replay in a new session (see criteria) |
+| 10 | #59 plugin wording | Medium / Low | Wording depends on #46 |
+| 11 | #56 runtime check tool | Medium / Low | Suggested: use the Playwright tests in step 6, install nothing |
+| 12 | #50 tests after deployment | Medium / Medium | Check the workflow's event types against Vercel's docs. Vercel settings are the user's |
+| 13 | #53 page title | Low / Low | |
+| 14 | #60 stale overdue badge | Low / Low | |
+| 15 | #55 cleanups | Low / Low | Keep `getCard` if #47 or #17 uses it |
+| 16 | #54 README and handover | Low / Low | Last, so it describes the final state |
+
+Dependencies:
+- #45, #47, #49 and #60 edit `components/board-loader.tsx`: do them one after another.
+- Reviewer and hook changes apply to `.claude/` and `plugins/feature-workflow/`.
+- #46: removing Bash would stop the agent running `git status`, which #48 needs; the caller would then have to pass the diff and the new files. A hook that restricts Bash keeps that, if it can be made to work in both copies (not checked).
+- Until #48 is merged, ask the reviewer about failed writes and two tabs in each request, starting with #45, #43 and #47.
+- #17 (Turso) is better after #43, #45 and #47, so the same problems are not carried over.
