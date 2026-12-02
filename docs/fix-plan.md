@@ -4,14 +4,14 @@ Written 2026-12-02. Order follows the priority and effort table the user set. Ba
 
 | Order | Issue | Priority / effort | Note |
 |---|---|---|---|
-| 1 | #44 hook tests the wrong checkout | Urgent / Low | First: it is the gate for everything after. Both copies, with a test |
-| 2 | #45 storage errors not shown | Urgent / Medium | Before #43, which can reuse the error message |
-| 3 | #43 unreadable data overwritten | Urgent / Medium | Include the non-integer version crash |
-| 4 | #51 CI on pull requests | High / Low | Requiring the check on `master` is a repository setting: needs the user |
+| 1 | #44 hook tests the wrong checkout | Urgent / Low | **Done** (PR #62). Older git versions not run |
+| 2 | #45 storage errors not shown | Urgent / Medium | **Done** with its pull request. #43 can reuse the error message |
+| 3 | #43 unreadable data overwritten | Urgent / Medium | Include the non-integer version crash, and stored text `null`, which fails to load |
+| 4 | #51 CI on pull requests | High / Low | User decided 2026-12-02: require the checks on `master` |
 | 5 | #49 focus after delete | High / Low | |
 | 6 | #52 pin next-devtools | High / Low | |
 | 7 | #47 stale view overwrites | High / Medium | |
-| 8 | #46 reviewer tool limit | High / Medium | Decide first; it settles #48 and #59 |
+| 8 | #46 reviewer tool limit | High / Medium | User decided 2026-12-02: restrict Bash with a hook, and test it. Settles #48 and #59 |
 | 9 | #48 reviewer instructions | Medium / Low | Then replay in a new session (see criteria) |
 | 10 | #59 plugin wording | Medium / Low | Wording depends on #46 |
 | 11 | #56 runtime check tool | Medium / Low | Suggested: use the Playwright tests in step 6, install nothing |
@@ -20,6 +20,8 @@ Written 2026-12-02. Order follows the priority and effort table the user set. Ba
 | 14 | #60 stale overdue badge | Low / Low | |
 | 15 | #55 cleanups | Low / Low | Keep `getCard` if #47 or #17 uses it |
 | 16 | #54 README and handover | Low / Low | Last, so it describes the final state |
+
+Update this table in each issue's pull request.
 
 Dependencies:
 - #45, #47, #49 and #60 edit `components/board-loader.tsx`: do them one after another.

@@ -5,10 +5,13 @@ import type { Card } from "@/lib/storage";
 
 export function DeleteConfirm({
   card,
+  error,
   onConfirm,
   onCancel,
 }: {
   card: Card;
+  // Why the last delete failed.
+  error?: string;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -17,6 +20,11 @@ export function DeleteConfirm({
       <p className="mb-4 text-sm">
         {card.company}, {card.role} will be removed. This cannot be undone.
       </p>
+      {error && (
+        <p role="alert" className="mb-4 text-sm text-red-600 dark:text-red-400">
+          {error}
+        </p>
+      )}
       <div className="flex justify-end gap-2">
         <button
           type="button"

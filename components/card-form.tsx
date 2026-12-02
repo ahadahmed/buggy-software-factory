@@ -16,11 +16,16 @@ const FIELDS = [
 // One form for both create (no card) and edit.
 export function CardForm({
   card,
+  error: saveError,
   onSave,
+  onInvalid,
   onCancel,
 }: {
   card?: Card;
+  // Why the last save failed.
+  error?: string;
   onSave: (card: Card) => void;
+  onInvalid?: () => void;
   onCancel: () => void;
 }) {
   const [values, setValues] = useState<CardFields>({
@@ -53,6 +58,7 @@ export function CardForm({
         ),
         ...(badDate && { followUpDate: "Enter a valid date" }),
       });
+      onInvalid?.();
       return;
     }
     onSave({
@@ -102,6 +108,11 @@ export function CardForm({
             </div>
           );
         })}
+        {saveError && (
+          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+            {saveError}
+          </p>
+        )}
         <div className="flex justify-end gap-2">
           <button
             type="button"

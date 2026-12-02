@@ -3,6 +3,7 @@ import { LocalStorageCardStore } from "./local-storage-adapter";
 
 export type { CardStore } from "./card-store";
 export * from "./types";
+export * from "./errors";
 
 let store: CardStore | undefined;
 

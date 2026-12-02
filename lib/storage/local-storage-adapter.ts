@@ -1,4 +1,5 @@
 import type { CardStore } from "./card-store";
+import { NewerDataError } from "./errors";
 import type { Card, Status, StoredData } from "./types";
 
 export const STORAGE_KEY = "job-tracker:cards";
@@ -44,7 +45,7 @@ export function migrate(raw: unknown): StoredData | null {
   }
 
   if (version > CURRENT_VERSION) {
-    throw new Error(
+    throw new NewerDataError(
       `Stored data is version ${version}, newer than supported version ${CURRENT_VERSION}. Refusing to overwrite it.`,
     );
   }

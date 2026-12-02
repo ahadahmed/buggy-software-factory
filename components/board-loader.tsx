@@ -9,12 +9,27 @@ import { CardForm } from "@/components/card-form";
 import { DeleteConfirm } from "@/components/delete-confirm";
 import { ExportButton } from "@/components/export-button";
 import { toIsoDate } from "@/lib/overdue";
-import { getCardStore, type Card, type Status } from "@/lib/storage";
+import {
+  getCardStore,
+  NewerDataError,
+  type Card,
+  type Status,
+} from "@/lib/storage";
 
 type OpenDialog =
   | { type: "create" }
   | { type: "edit"; card: Card }
   | { type: "delete"; card: Card };
+
+// What to tell the user about a failed storage call.
+function describe(error: unknown, fallback: string): string {
+  return error instanceof NewerDataError
+    ? "Your saved cards were written by a newer version of this app. Reload the page."
+    : fallback;
+}
+
+const LOAD_FAILED =
+  "Could not read your saved cards. Check that this browser allows site storage, then reload the page.";
 
 // Browser-only: reads cards from storage after mount, renders the board, and
 // handles moving cards and the add, edit and delete dialogs.
@@ -23,6 +38,10 @@ export function BoardLoader() {
   const [cards, setCards] = useState<Card[]>();
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const [movedId, setMovedId] = useState<string>();
+  // A failed load replaces the board. A failed change is shown where it was made.
+  const [loadError, setLoadError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const alert = useRef<HTMLParagraphElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const filterSelect = useRef<HTMLSelectElement>(null);
   // Null outside a Next.js router, as in most component tests.
@@ -37,27 +56,67 @@ export function BoardLoader() {
     setShownFilter(filter);
     setMovedId(undefined);
     setNotice("");
+    setActionError("");
   }
 
   useEffect(() => {
     let active = true;
-    getCardStore()
-      .listCards()
-      .then((loaded) => {
+    async function load() {
+      try {
+        const loaded = await getCardStore().listCards();
         if (active) setCards(loaded);
-      });
+      } catch (error) {
+        if (active) setLoadError(describe(error, LOAD_FAILED));
+      }
+    }
+    load();
     return () => {
       active = false;
     };
   }, []);
 
-  const close = () => setDialog(null);
+  // A failed re-read removes the board and what had focus, so focus the message.
+  const loaded = cards !== undefined;
+  useEffect(() => {
+    if (loadError && loaded && !dialog) alert.current?.focus();
+  }, [loadError, loaded, dialog]);
+
+  function open(next: OpenDialog | null) {
+    setActionError("");
+    setDialog(next);
+  }
+
+  const close = () => open(null);
+
+  // Runs one write. False, with a message set, when it failed.
+  async function write(change: () => Promise<void>, failure: string) {
+    setActionError("");
+    try {
+      await change();
+      return true;
+    } catch (error) {
+      setActionError(describe(error, failure));
+      return false;
+    }
+  }
+
+  async function reload() {
+    try {
+      setCards(await getCardStore().listCards());
+    } catch (error) {
+      setLoadError(describe(error, LOAD_FAILED));
+    }
+  }
 
   async function save(card: Card) {
-    await getCardStore().saveCard(card);
+    const saved = await write(
+      () => getCardStore().saveCard(card),
+      "Could not save the card. Browser storage may be full or blocked.",
+    );
+    if (!saved) return;
     // The first card removes the call to action, which may have opened this.
     if (cards?.length === 0) addButton.current?.focus();
-    setCards(await getCardStore().listCards());
+    await reload();
     setNotice(
       dialog?.type === "create" && !statuses.includes(card.status)
         ? `${card.company} was added to ${card.status}, which this filter hides.`
@@ -67,18 +126,26 @@ export function BoardLoader() {
   }
 
   async function remove(id: string) {
-    await getCardStore().deleteCard(id);
-    setCards(await getCardStore().listCards());
+    const removed = await write(
+      () => getCardStore().deleteCard(id),
+      "Could not delete the card. Browser storage may be full or blocked.",
+    );
+    if (!removed) return;
+    await reload();
     close();
   }
 
   // The menu and drag and drop both end up here.
   async function moveCard(id: string, status: Status) {
-    await getCardStore().moveCard(id, status);
+    const moved = await write(
+      () => getCardStore().moveCard(id, status),
+      "Could not move the card. Browser storage may be full or blocked, or the card was removed. Reload the page to check.",
+    );
+    if (!moved) return;
     setMovedId(id);
     // The card is about to leave the view, so give focus a place to go.
     if (!statuses.includes(status)) filterSelect.current?.focus();
-    setCards(await getCardStore().listCards());
+    await reload();
   }
 
   return (
@@ -87,13 +154,14 @@ export function BoardLoader() {
         <button
           type="button"
           ref={addButton}
-          onClick={() => setDialog({ type: "create" })}
-          className="rounded-md bg-zinc-900 px-3 py-1.5 text-sm text-white dark:bg-zinc-100 dark:text-zinc-900"
+          disabled={!!loadError}
+          onClick={() => open({ type: "create" })}
+          className="rounded-md bg-zinc-900 px-3 py-1.5 text-sm text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
         >
           Add card
         </button>
         <StatusFilterSelect ref={filterSelect} value={filter} />
-        <ExportButton cards={cards ?? []} />
+        <ExportButton cards={loadError ? [] : (cards ?? [])} />
       </div>
       <p
         role="status"
@@ -102,40 +170,54 @@ export function BoardLoader() {
       >
         {notice}
       </p>
-      {cards?.length === 0 && (
+      {(loadError || (actionError && !dialog)) && (
+        <p
+          role="alert"
+          ref={alert}
+          tabIndex={-1}
+          className="mb-4 text-sm text-red-600 dark:text-red-400">
+          {loadError || actionError}
+        </p>
+      )}
+      {!loadError && cards?.length === 0 && (
         <div className="mb-4 rounded-lg border border-dashed border-zinc-300 p-4 text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
           <p className="mb-2">
             Track each job you are interested in, from saved to offer.
           </p>
           <button
             type="button"
-            onClick={() => setDialog({ type: "create" })}
+            onClick={() => open({ type: "create" })}
             className="font-medium text-zinc-900 underline dark:text-zinc-50"
           >
             Add your first card
           </button>
         </div>
       )}
-      <Board
-        cards={filterCards(cards ?? [], filter)}
-        statuses={statuses}
-        loading={!cards}
-        onMove={moveCard}
-        movedId={movedId}
-        today={toIsoDate(new Date())}
-        onEdit={(card) => setDialog({ type: "edit", card })}
-        onDelete={(card) => setDialog({ type: "delete", card })}
-      />
+      {!loadError && (
+        <Board
+          cards={filterCards(cards ?? [], filter)}
+          statuses={statuses}
+          loading={!cards}
+          onMove={moveCard}
+          movedId={movedId}
+          today={toIsoDate(new Date())}
+          onEdit={(card) => open({ type: "edit", card })}
+          onDelete={(card) => open({ type: "delete", card })}
+        />
+      )}
       {(dialog?.type === "create" || dialog?.type === "edit") && (
         <CardForm
           card={dialog.type === "edit" ? dialog.card : undefined}
+          error={actionError}
           onSave={save}
+          onInvalid={() => setActionError("")}
           onCancel={close}
         />
       )}
       {dialog?.type === "delete" && (
         <DeleteConfirm
           card={dialog.card}
+          error={actionError}
           onConfirm={() => remove(dialog.card.id)}
           onCancel={close}
         />
