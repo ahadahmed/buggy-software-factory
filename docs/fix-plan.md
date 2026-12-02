@@ -19,7 +19,7 @@ Written 2026-12-02. Order follows the priority and effort table the user set. Ba
 | 13 | #53 page title | Low / Low | **Done** |
 | 14 | #60 stale overdue badge | Low / Low | **Done**: refreshes when the tab becomes visible. A tab left visible over midnight is not covered |
 | 15 | #55 cleanups | Low / Low | **Done**: removed the mono font, `getCard` and the smoke test. Geist stays: the page uses it |
-| 16 | #54 README and handover | Low / Low | Last, so it describes the final state |
+| 16 | #54 README and handover | Low / Low | **Done**: describes `master` at PR #75. The unverified items are listed in the handover |
 
 Update this table in each issue's pull request.
 
