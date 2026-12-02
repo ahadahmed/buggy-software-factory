@@ -81,6 +81,13 @@ One entry per feature, five lines.
 - Changed in the workflow because of it: nothing yet.
 - Would do differently: read the skill before installing it.
 
+### #1 Vercel deploy and access protection
+- Asked for: the app deployed on Vercel with production and preview URLs, and the public access closed for testing.
+- Claude did: read GitHub deployments and Vercel scope (no deployments found; connector returned 403). Gave the user the import and protection steps. Verified both URLs with curl after the user changed the setting.
+- I had to correct: the plan claimed protection before it was checked. Production stayed public until the user chose "All Deployments".
+- Changed in the workflow because of it: nothing yet (rule pending: verify URLs before saying access is protected).
+- Would do differently: check each URL after a settings change, before saying it is done.
+
 ### #<issue> <title>
 - Asked for:
 - Claude did:

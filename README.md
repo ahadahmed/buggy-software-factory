@@ -2,7 +2,7 @@
 
 A small job tracker built with Next.js and deployed on Vercel. The app is the test target. The real subject is the **Claude Code workflow** used to build it: a skill, a reviewer subagent, a test hook and a plugin that package them.
 
-Status: planning is done and the work is split into GitHub issues. No application code exists yet. Start at step 01 below.
+Status: stages 1 to 3 are built and merged (issues #1 to #4, #7, #9 to #11, #13, #21). The app is deployed on Vercel behind login. Stage 4 (feature runs) is next. Session handover: [docs/handover.md](docs/handover.md).
 
 ## Goals
 

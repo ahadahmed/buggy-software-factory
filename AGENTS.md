@@ -18,6 +18,8 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 ## Repo conventions
 
+Start a new session by reading `docs/handover.md`: current state, open items, and how to start.
+
 - Stack: Next.js 16 App Router with TypeScript, Tailwind CSS, Vitest with React Testing Library, deployed on Vercel.
 - Folders:
   - `app/` for routes and layout.
