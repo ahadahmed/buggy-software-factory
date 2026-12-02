@@ -4,6 +4,7 @@
 
 | Issue | Time spent | Iterations until tests pass | Reviewer findings (real / false) | Manual fixes |
 |---|---|---|---|---|
+| #48 | not measured | all passed | 1 real / 0 false (version bump; plus a process note) | 0 |
 | #60 | not measured | all passed first time | 0 | 0 |
 | #55 | not measured | all passed | not run (small deletions, checked by hand: 1 problem found) | 0 |
 | #47 | not measured | all passed after review fix | 1 real / 0 false (self-graded) | 0 |
@@ -224,6 +225,10 @@ One entry per feature, five lines.
 ### #60 Refresh the overdue date when the tab is shown
 - Asked for: issue #60 (from the audit).
 - Claude did: The Overdue badge updates when a tab becomes visible again.
+
+### #48 Make the reviewer follow new files and failure paths
+- Asked for: issue #48 (from the audit).
+- Claude did: The reviewer reads new files, follows failure paths and says what it did not check. Also fixes the plugin wording (#59).
 
 ## Session record up to 2026-12-02
 

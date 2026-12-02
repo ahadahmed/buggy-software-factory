@@ -33,7 +33,7 @@ Follow these steps in order. Do not skip one because it looks small.
 
 - Run the tests until they pass, then the project's lint and build commands if it has them.
 - Check the running app when there is one.
-- Ask the `reviewer` agent to review the diff.
+- Ask the `reviewer` agent to review the change, including new (untracked) files. Give it the worktree path if you work in one.
 
 ## 7. Report
 

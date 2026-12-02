@@ -237,6 +237,22 @@ describe("reviewer guard wiring", () => {
     expect(frontmatter).not.toContain("hooks:");
   });
 
+  // An instruction the guard refuses leaves the reviewer without that step.
+  it.each([
+    [".claude/agents/reviewer.md", asProject, {}],
+    ["plugins/feature-workflow/agents/reviewer.md", asPlugin, { agent_type: PLUGIN_AGENT }],
+  ] as const)("allows every git command that %s names", (file, run, extra) => {
+    const body = read(path.join(root, file)).split("\n---").slice(1).join("\n---");
+    const commands = [...body.matchAll(/`(git [^`]*)`/g)].map(([, command]) =>
+      command.replaceAll("<path>", worktree).replaceAll("<default-branch>", "master"),
+    );
+    expect(commands).toContain(`git -C ${worktree} status`);
+    expect(commands).toContain("git status --porcelain -uall");
+    for (const command of commands) {
+      expect(run(payload(command, extra)).status, command).toBe(0);
+    }
+  });
+
   it("keeps both copies of the guard the same", () => {
     expect(read(projectGuard)).toBe(read(pluginGuard));
   });
