@@ -51,3 +51,4 @@ One row per workflow failure. Fill in while it happens.
 | 2026-12-03 | #76 | The reviewer's `git -C` for the worktree was refused, so it never saw the diff. | Not verified. | It read the files at guessed paths. Open. | subagent |
 | 2026-12-03 | #76 | The first build left a stale error after restore, backups that restore would refuse with no warning, and wrong wording. 457 tests now; the reviewer found these. | The tests stopped before the step after recovery. | Fixed with failing tests first. | none |
 | 2026-12-03 | #76 | The end-to-end run on the deployment failed after the merge: a second browser context had no bypass cookie. | The new test was run only locally; the reviewer did not see the diff. | The context now takes the first one's cookies. | none |
+| 2026-12-03 | #87 | The building agent wrote no plan and read the Next.js guide after the code. | The delegation prompt only named the skill. | Open. | skill |
