@@ -119,7 +119,7 @@ Once the app is scaffolded (step 01), do step 04 straight away so the agent can 
 }
 ```
 
-- Install the runtime skill: `npx skills add vercel/next.js --skill next-dev-loop`.
+- Check the running app with the browser tests: `npm run test:e2e`.
 - Full notes are in the first comment on issue #21.
 
 ## Working rules
