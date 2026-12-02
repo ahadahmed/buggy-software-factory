@@ -4,6 +4,7 @@
 
 | Issue | Time spent | Iterations until tests pass | Reviewer findings (real / false) | Manual fixes |
 |---|---|---|---|---|
+| #49 | not measured | all passed first time | 0 | 0 |
 | #43 | not measured | all passed after review fixes | 2 real / 0 false (plus a docs note) | 0 |
 | #56 | not measured | all passed | 1 real / 0 false (wording) | 0 |
 | #53 | not measured | all passed first time | 0 | 0 |
@@ -194,6 +195,10 @@ One entry per feature, five lines.
 ### #43 Never overwrite unreadable stored data
 - Asked for: issue #43 (from the audit).
 - Claude did: Unreadable stored data is never overwritten; invalid and duplicate-id entries are kept in storage and counted on screen.
+
+### #49 Move focus to Add card after a delete
+- Asked for: issue #49 (from the audit).
+- Claude did: After a delete, keyboard focus moves to Add card.
 
 ## Session record up to 2026-12-02
 

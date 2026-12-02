@@ -142,6 +142,8 @@ export function BoardLoader() {
       "Could not delete the card. Browser storage may be full or blocked.",
     );
     if (!removed) return;
+    // The delete removes the button that opened this dialog.
+    addButton.current?.focus();
     await reload();
     close();
   }
