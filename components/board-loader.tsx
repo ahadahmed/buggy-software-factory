@@ -88,7 +88,7 @@ export function BoardLoader() {
   const statuses = visibleStatuses(filter);
   // Empty on the server, which does not know the user's day.
   const today = useSyncExternalStore(onTabShown, currentDay, () => "");
-  // Says where a new card went when the filter or search hides it.
+  // Says why a saved card is not shown when the filter or search hides it.
   const [notice, setNotice] = useState("");
   // A filter or search change remounts cards. Forget the last move and the
   // notice, so a remounted card does not pull focus away from the control.
@@ -205,9 +205,12 @@ export function BoardLoader() {
     );
     if (!saved) return;
     await refresh();
-    setNotice(
-      dialog?.type === "create" ? hiddenNotice(card, statuses, term) : "",
-    );
+    // An edit saves only the changed fields. The rest, such as the status, are
+    // as the board last read them.
+    const result = edits
+      ? { ...(cards?.find((c) => c.id === card.id) ?? card), ...edits }
+      : card;
+    setNotice(hiddenNotice(result, statuses, term, !!edits));
     close();
   }
 

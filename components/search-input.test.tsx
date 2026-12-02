@@ -208,20 +208,36 @@ describe("search", () => {
     expect(box()).toHaveFocus();
   });
 
-  it("moves focus to Add card when an edit hides the card", async () => {
-    await seed("1", "Acme", "Engineer");
-    visit("/?q=acme");
-    render(<BoardLoader />);
+  const editCard = async (label: string, value: string) => {
     const edit = await screen.findByRole("button", {
       name: "Edit Acme, Engineer",
     });
     edit.focus();
     fireEvent.click(edit);
-    fireEvent.change(screen.getByLabelText("Company"), {
-      target: { value: "Initech" },
-    });
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
     click("Save");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  };
+
+  it("explains an edit that hides the card, and focuses Add card", async () => {
+    await seed("1", "Acme", "Engineer");
+    visit("/?q=acme");
+    render(<BoardLoader />);
+    await editCard("Company", "Initech");
+    expect(notice().textContent).toBe(
+      "Changes to Initech were saved, but the search hides it.",
+    );
     expect(screen.getByRole("button", { name: "Add card" })).toHaveFocus();
+  });
+
+  it("says nothing when the edited card still matches", async () => {
+    await seed("1", "Acme", "Engineer");
+    visit("/?q=acme");
+    render(<BoardLoader />);
+    await editCard("Role", "Lead");
+    expect(notice()).toBeEmptyDOMElement();
+    expect(
+      screen.getByRole("button", { name: "Edit Acme, Lead" }),
+    ).toHaveFocus();
   });
 });

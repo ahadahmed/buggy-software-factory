@@ -25,4 +25,24 @@ describe("hiddenNotice", () => {
   ] as const)("with columns %j and search %j", (statuses, term, text) => {
     expect(hiddenNotice(card, statuses, term)).toBe(text);
   });
+
+  it.each([
+    [["Saved"], "engi", ""],
+    [["Saved"], "zzz", "Changes to Acme were saved, but the search hides it."],
+    [
+      ["Offer"],
+      "",
+      "Changes to Acme were saved. It is in Saved, which this filter hides.",
+    ],
+    [
+      ["Offer"],
+      "zzz",
+      "Changes to Acme were saved. It is in Saved, which this filter hides. The search hides it too.",
+    ],
+  ] as const)(
+    "words an edit with columns %j and search %j",
+    (statuses, term, text) => {
+      expect(hiddenNotice(card, statuses, term, true)).toBe(text);
+    },
+  );
 });
