@@ -215,6 +215,7 @@ const stored = (page: Page) =>
 test("restores a backup to the same cards in an empty browser", async ({
   page,
   browser,
+  context: first,
 }) => {
   await addCard(page, "Acme", "Engineer");
   await addCard(page, "Globex", "Designer");
@@ -229,8 +230,11 @@ test("restores a backup to the same cards in an empty browser", async ({
   expect(download.suggestedFilename()).toMatch(/^job-cards-backup-.+\.json$/);
   const backup = await readFile(await download.path());
 
-  // A new context has its own, empty storage.
-  const context = await browser.newContext();
+  // A new context has its own, empty storage. It takes only the cookies, which
+  // let it past a protected deployment.
+  const context = await browser.newContext({
+    storageState: { cookies: await first.cookies(), origins: [] },
+  });
   const empty = await context.newPage();
   empty.on("pageerror", (error) => errors.push(error.message));
   empty.on("console", (message) => {
