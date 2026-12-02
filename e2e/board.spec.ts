@@ -106,6 +106,23 @@ test("moves a card by dragging", async ({ page }) => {
   await expect(column(page, "Offer").getByText("Acme")).toBeVisible();
 });
 
+test("filters by status and keeps the filter in the URL", async ({
+  page,
+}) => {
+  await addCard(page, "Acme", "Engineer");
+  await page.getByLabel("Show").selectOption("offer");
+  await expect(page).toHaveURL(/\?status=offer$/);
+  await expect(column(page, "Saved")).toBeHidden();
+  await expect(page.getByText("Acme")).toBeHidden();
+
+  await page.reload();
+  await expect(column(page, "Offer")).toBeVisible();
+  await expect(column(page, "Saved")).toBeHidden();
+
+  await page.goBack();
+  await expect(column(page, "Saved").getByText("Acme")).toBeVisible();
+});
+
 for (const width of [375, 1280]) {
   test(`has no horizontal page overflow at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });

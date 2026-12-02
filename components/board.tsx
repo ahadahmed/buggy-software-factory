@@ -150,8 +150,14 @@ function Column({
 export function Board({
   cards,
   loading,
+  statuses = STATUSES,
   ...actions
-}: { cards: Card[]; loading?: boolean } & CardActions) {
+}: {
+  cards: Card[];
+  loading?: boolean;
+  // The columns to show.
+  statuses?: readonly Status[];
+} & CardActions) {
   const groups = groupByStatus(cards);
   // A small distance keeps a click on the handle from starting a drag.
   const sensors = useSensors(
@@ -171,7 +177,7 @@ export function Board({
     // A fixed id keeps server and client markup the same.
     <DndContext id="board" sensors={sensors} onDragEnd={onDragEnd}>
       <div className="flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2 sm:snap-none">
-        {STATUSES.map((status) => (
+        {statuses.map((status) => (
           <Column
             key={status}
             status={status}

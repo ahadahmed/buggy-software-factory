@@ -4,6 +4,7 @@
 
 | Issue | Time spent | Iterations until tests pass | Reviewer findings (real / false) | Manual fixes |
 |---|---|---|---|---|
+| #14 | not measured | not recorded (71 unit tests passed before review; 73 after the review fixes) | 2 real / 0 false | 0 |
 | #38 | not measured | 1 (6 end-to-end tests passed first time) | 1 real / 0 false | 0 |
 | #8 | not measured | 1 (55 tests passed after first implementation; review fixes passed 58) | 4 real / 0 false | 0 |
 | #6 | not measured | 1 (50 tests passed after first implementation; rework after review passed 52) | 3 real / 0 false | 0 |
@@ -119,6 +120,89 @@ One entry per feature, five lines.
 - I had to correct: nothing noted from the user.
 - Changed in the workflow because of it: added end-to-end tests.
 - Would do differently: check where a secret is sent before writing the config.
+
+### #14 Filter the board by status
+- Asked for: a status filter kept in the URL.
+- Claude did: added lib/filter-cards.ts, a "Show" select (all, active, or one status; active hides Rejected) that writes ?status=, and unit and end-to-end tests. The reviewer found two problems; both got a failing test and a fix. 73 unit tests, lint and 7 Playwright tests passed.
+- I had to correct: asked for this log to be written before the work continued.
+- Changed in the workflow because of it: nothing yet.
+- Would do differently: write the log entry as part of each feature, before pausing.
+
+## Session record up to 2026-12-02
+
+- Merged: #5 (PR #35), #6 (PR #36), #8 (PR #37), #38 (PR #39). Board cards moved to Done.
+- #14: implemented and reviewed; PR and merge follow this entry.
+- Still planned: #15 (CSV export), #16 (follow-up date and overdue badge), #12 (plugin packaging).
+- Waiting on the user: #17 (Turso), #18 (access model).
+- Setup changes: workspace permission rules (repo-local, then user-level), Vercel bypass secret in .env.local and GitHub secrets (set by the user), Claude in Chrome loaded by restarting with claude --chrome.
+- Open: the end-to-end workflow did not start by itself after the #38 deployment (cause unknown); the test hook runs in the main checkout, not the worktree; docs/handover.md is out of date; touch devices are untested.
+
+## Steering prompts for independent work
+
+Recorded 2026-12-02. These are the user's prompts from one session, quoted as typed, with what each one changed.
+
+| Prompt | What it changed |
+|---|---|
+| "Read docs/handover.md, AGENTS.md and the last rows of docs/miss-log.md. Check the GitHub project board and git worktree list. Then start issue #5 with the feature-workflow skill, following the merge flow in the handover." | Started from written state, a named skill and a defined finish. |
+| "don't ask me for permission, i'm afk" | Continue without stopping for routine decisions. |
+| "I'm AFK, go full auto on issues  through merge, following the handover flow." | Implement, review, merge and clean up issue after issue. |
+| "you didn't move the issue to in progress on github board before starting work, do it now" | Board move became a separate, verified step. |
+| "[Image #1] in kanban board it's still in todo column, next time update it by dragging from board" | Saved as a preference. Browser tools were not available, so cards were moved with gh. |
+| "https://buggy-software-factory.vercel.app/, how can we connect playright or browser extension or plugins or  something so that you can test after each deployment" | Led to issue #38, Playwright tests against the deployment. |
+| "yes, create the issue and write the Playwright tests" | One-line approval of a proposed plan. |
+| "set root permission /Users/ahad/workspace/ so that next time you don't have to ask for permission during creating/deleting new workspace" | Permission rules for the workspace folder, so fewer prompts. |
+| "yes but compact and restart first" | State saved to memory before the context was cleared. |
+| "continue, but before continue write down docs/learning-log what we did" | Log written before more work. |
+
+What made this work: a handover file, repo rules in AGENTS.md, a stated merge flow, and short corrections when a step was missed. The permission rules needed a second pass: the first version was set only in the repo and did not cover file edits.
+
+## Playwright setup (reference for resume writing)
+
+Facts that can be claimed:
+- 6 end-to-end tests added in #38 (add, edit, delete, validation, menu move, drag, layout at 375px and 1280px). #14 adds a 7th for the filter.
+- The 6 tests from #38 passed against the protected Vercel production deployment, from a local machine and from a manually started GitHub Actions run.
+- The deployment bypass secret is sent once and traded for a cookie, so it does not reach other origins.
+- Not working yet: the automatic run after a deployment. Time saved was not measured.
+
+`playwright.config.ts`:
+
+```ts
+import { existsSync } from "node:fs";
+import { defineConfig } from "@playwright/test";
+
+if (existsSync(".env.local")) process.loadEnvFile(".env.local");
+
+// With BASE_URL the tests run against a deployment. Without it they build the
+// app and run it locally.
+const baseURL = process.env.BASE_URL;
+const secret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+
+if (baseURL && !secret) {
+  throw new Error(
+    "VERCEL_AUTOMATION_BYPASS_SECRET is required to test a deployment.",
+  );
+}
+
+export default defineConfig({
+  testDir: "./e2e",
+  forbidOnly: Boolean(process.env.CI),
+  retries: process.env.CI ? 1 : 0,
+  use: {
+    baseURL: baseURL ?? "http://localhost:3200",
+    // Locally use the installed Chrome. CI installs Playwright's Chromium.
+    channel: process.env.CI ? undefined : "chrome",
+  },
+  webServer: baseURL
+    ? undefined
+    : {
+        command: "npm run build && npm run start -- --port 3200",
+        url: "http://localhost:3200",
+        timeout: 180_000,
+      },
+});
+```
+
+## Entry template
 
 ### #<issue> <title>
 - Asked for:
