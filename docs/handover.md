@@ -26,7 +26,7 @@ Last updated: 2026-12-02, at `master` 0da9287 (PR #75). Read this first, then `A
 - #19: README, resume wording and public-repo decision. **The user's decision.** The repo is already public; the issue also asks for a history check for secrets and personal data.
 - #20: backlog. Each item gets its own issue before work starts.
 - #57: record of reviewer results. Its card is in Todo.
-- #76: JSON backup and restore, split from #20. Also the way to recover unreadable data.
+- #17 database variables: production reads `APPLICATION_TRACKER_TURSO_*`, previews read `APPLICATION_TRACKER_PREVIEW_DATABASE_TURSO_*`, chosen by `VERCEL_ENV`, with no fallback from preview to production. Local runs and tests use a file.
 - #77: end-to-end runs stalled for minutes when package downloads were slow in `playwright install --with-deps`. The fix (no `--with-deps`, 10 minute job timeout) closes with its own PR.
 
 Run `gh issue list` for anything newer.

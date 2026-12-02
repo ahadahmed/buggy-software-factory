@@ -1,0 +1,83 @@
+import { NewerDataError } from "./errors";
+import { STATUSES, type Card, type StoredData } from "./types";
+
+// Current schema version. Bump it when the stored shape changes, and add a
+// matching step to `migrations`.
+export const CURRENT_VERSION = 2;
+
+// migrations[v] turns data at version v into version v + 1.
+// Version 0 is the unversioned shape: either a bare array of cards or an
+// object with `cards` but no `version`.
+const migrations: Array<(raw: unknown) => unknown> = [
+  (raw) => {
+    if (Array.isArray(raw)) return { version: 1, cards: raw };
+    if (raw !== null && typeof raw === "object") {
+      return { version: 1, cards: (raw as { cards?: unknown }).cards };
+    }
+    // Not a usable shape: leave it unchanged so `migrate` returns null.
+    return raw;
+  },
+  // Version 2 added the optional followUpDate, so existing cards are unchanged.
+  (raw) =>
+    raw !== null && typeof raw === "object"
+      ? { ...raw, version: 2 }
+      : raw,
+];
+
+// Upgrades raw parsed data to the current version, one step at a time.
+// Returns null when the value is not usable: no card list, or a version that is
+// not a whole number. Throws NewerDataError for a version above the current
+// one. The entries in the list are not checked here.
+export function migrate(raw: unknown): StoredData | null {
+  let version = 0;
+  if (
+    raw !== null &&
+    typeof raw === "object" &&
+    !Array.isArray(raw) &&
+    "version" in raw
+  ) {
+    const stored = raw.version;
+    if (typeof stored !== "number" || !Number.isInteger(stored) || stored < 0) {
+      return null;
+    }
+    version = stored;
+  }
+
+  if (version > CURRENT_VERSION) {
+    throw new NewerDataError(
+      `Stored data is version ${version}, newer than supported version ${CURRENT_VERSION}. Refusing to overwrite it.`,
+    );
+  }
+
+  let data: unknown = raw;
+  for (let v = version; v < CURRENT_VERSION; v++) {
+    data = migrations[v](data);
+  }
+
+  const cards = (data as { cards?: unknown } | null)?.cards;
+  if (!Array.isArray(cards)) return null;
+  return { version: CURRENT_VERSION, cards };
+}
+
+// Why a stored entry is not a card the app can show, or null when it is one.
+// It checks types only, not the form's rules, so that old cards are not hidden.
+export function cardProblem(value: unknown): string | null {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return "it is not an object";
+  }
+  const card = value as Record<string, unknown>;
+  for (const key of ["id", "company", "role", "link", "notes"]) {
+    if (typeof card[key] !== "string") return `"${key}" is missing or not text`;
+  }
+  if (!STATUSES.some((status) => status === card.status)) {
+    return `"status" must be one of ${STATUSES.join(", ")}`;
+  }
+  if (card.followUpDate !== undefined && typeof card.followUpDate !== "string") {
+    return `"followUpDate" must be text when present`;
+  }
+  return null;
+}
+
+export function isCard(value: unknown): value is Card {
+  return cardProblem(value) === null;
+}

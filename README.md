@@ -2,7 +2,7 @@
 
 A small job tracker built with Next.js and deployed on Vercel. The app is the test target. The real subject is the **Claude Code workflow** used to build it: a skill, a reviewer subagent, a test hook and a plugin that package them.
 
-Status: the base app, the workflow, the first three feature runs, the plugin and most of the audit fixes are merged. Still open: the move to a shared database (#17), the README and release decisions (#19), the backlog (#20), JSON backup and restore (#76) and the reviewer record (#57). The app is deployed on Vercel; the production URL is behind Vercel login. Session handover: [docs/handover.md](docs/handover.md).
+Status: the base app, the workflow, the first three feature runs, the plugin and most of the audit fixes are merged. Still open: the move to a shared database (#17), the README and release decisions (#19), the backlog (#20), and the reviewer record (#57). The app is deployed on Vercel; the production URL is behind Vercel login. Session handover: [docs/handover.md](docs/handover.md).
 
 ## Goals
 
@@ -18,7 +18,7 @@ Non-goals: login, multi-user support, email integration. Anything that does not 
 - A kanban board with five columns: Saved, Applied, Interview, Offer, Rejected.
 - A card holds company, role, posting link, notes and an optional follow-up date. Cards can be added, edited, deleted and moved between columns by drag and drop or a menu.
 - Data starts in browser `localStorage` behind one async storage module. A later step moves it to a hosted SQLite database (Turso with Drizzle ORM), called from Next.js server actions only.
-- Features added through the workflow: status filter, CSV export, follow-up date with an overdue badge.
+- Features added through the workflow: status filter, CSV export, follow-up date with an overdue badge, JSON backup and restore.
 
 ## Stack
 
