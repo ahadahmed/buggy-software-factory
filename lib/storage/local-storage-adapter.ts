@@ -41,6 +41,17 @@ function isCard(value: unknown): value is Card {
   );
 }
 
+// The entries shown as cards: valid, and the first with their id. A repeated id
+// would make a change to one card land on another.
+function readable(entries: StoredData["cards"]): Card[] {
+  const ids = new Set<string>();
+  return entries.filter(isCard).filter((card) => {
+    if (ids.has(card.id)) return false;
+    ids.add(card.id);
+    return true;
+  });
+}
+
 function emptyData(): StoredData {
   return { version: CURRENT_VERSION, cards: [] };
 }
@@ -110,11 +121,12 @@ export class LocalStorageCardStore implements CardStore {
   }
 
   async listCards(): Promise<Card[]> {
-    return this.read().cards.filter(isCard);
+    return readable(this.read().cards);
   }
 
   async countUnreadableCards(): Promise<number> {
-    return this.read().cards.filter((entry) => !isCard(entry)).length;
+    const { cards } = this.read();
+    return cards.length - readable(cards).length;
   }
 
   async getCard(id: string): Promise<Card | undefined> {
@@ -142,7 +154,9 @@ export class LocalStorageCardStore implements CardStore {
 
   async deleteCard(id: string): Promise<void> {
     const data = this.read();
-    data.cards = data.cards.filter((c) => !(isCard(c) && c.id === id));
+    // Only the card on screen: entries that share its id are kept.
+    const index = data.cards.findIndex((c) => isCard(c) && c.id === id);
+    if (index !== -1) data.cards.splice(index, 1);
     this.write(data);
   }
 }

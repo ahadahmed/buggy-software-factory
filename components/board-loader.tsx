@@ -113,6 +113,7 @@ export function BoardLoader() {
   async function reload() {
     try {
       setCards(await getCardStore().listCards());
+      setSkipped(await getCardStore().countUnreadableCards());
     } catch (error) {
       setLoadError(describe(error, LOAD_FAILED));
     }

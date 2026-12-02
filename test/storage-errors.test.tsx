@@ -150,4 +150,14 @@ describe("storage errors", () => {
     await waitFor(() => expect(screen.getByRole("alert")).toHaveFocus());
     expect(screen.getByRole("button", { name: "Export CSV" })).toBeDisabled();
   });
+
+  it("updates the unreadable count after a change", async () => {
+    await renderWithCard();
+    const data = JSON.parse(window.localStorage.getItem(STORAGE_KEY)!);
+    data.cards.push({ id: "bad" });
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    fireEvent.click(screen.getByRole("button", { name: "Move Acme, Dev to" }));
+    fireEvent.click(screen.getByRole("button", { name: "Applied" }));
+    expect(await screen.findByText(/could not be read: 1/)).toBeInTheDocument();
+  });
 });

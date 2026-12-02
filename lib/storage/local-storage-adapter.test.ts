@@ -198,3 +198,21 @@ describe("migrate", () => {
     expect(migrate("text")).toBeNull();
   });
 });
+
+describe("cards that share an id", () => {
+  it("shows the first, counts the rest and keeps them through changes", async () => {
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: CURRENT_VERSION,
+        cards: [card(), card({ company: "Globex" })],
+      }),
+    );
+    const store = new LocalStorageCardStore(window.localStorage);
+    expect((await store.listCards()).map((c) => c.company)).toEqual(["Acme"]);
+    expect(await store.countUnreadableCards()).toBe(1);
+    await store.saveCard(card({ company: "Initech" }));
+    await store.deleteCard("1");
+    expect((await store.listCards()).map((c) => c.company)).toEqual(["Globex"]);
+  });
+});
