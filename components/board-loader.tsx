@@ -114,6 +114,7 @@ export function BoardLoader() {
     } catch {
       // The read below reports why storage cannot be used.
     }
+    // Deferred, because lint rejects a call that sets state inside the effect.
     Promise.resolve().then(() => refresh());
     return () => {
       stop?.();
