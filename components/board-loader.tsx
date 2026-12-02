@@ -16,6 +16,7 @@ import { CardForm } from "@/components/card-form";
 import { DeleteConfirm } from "@/components/delete-confirm";
 import { restoreFocus } from "@/components/restore-focus";
 import { ExportButton } from "@/components/export-button";
+import { BackupControls } from "@/components/backup-controls";
 import { toIsoDate } from "@/lib/overdue";
 import {
   CardNotFoundError,
@@ -38,10 +39,10 @@ function describe(error: unknown, fallback: string): string {
     return "This card is no longer saved. It may have been deleted in another tab. Nothing was saved.";
   }
   if (error instanceof UnreadableDataError) {
-    return "Your saved cards could not be read. Nothing was changed. They are still in this browser's storage, so do not clear this site's data.";
+    return "Your saved cards could not be read. Nothing was changed. They are still in this browser's storage, so do not clear this site's data. Download backup saves them as they are. Then restore a backup, or start an empty board.";
   }
   return error instanceof NewerDataError
-    ? "Your saved cards were written by a newer version of this app. Reload the page."
+    ? "Your saved cards were written by a newer version of this app. Reload the page. Download backup saves them as they are."
     : fallback;
 }
 
@@ -69,6 +70,9 @@ export function BoardLoader() {
   const [movedId, setMovedId] = useState<string>();
   // A failed load replaces the board. A failed change is shown where it was made.
   const [loadError, setLoadError] = useState("");
+  // The stored data is in no shape this app can read, so it may be replaced
+  // with an empty board.
+  const [unreadable, setUnreadable] = useState(false);
   const [actionError, setActionError] = useState("");
   const alert = useRef<HTMLParagraphElement>(null);
   const filterSelect = useRef<HTMLSelectElement>(null);
@@ -114,6 +118,7 @@ export function BoardLoader() {
       setCards(next);
       setSkipped(invalid);
       setLoadError("");
+      setUnreadable(false);
     } catch (error) {
       if (read !== latestRead.current) return;
       if (external) {
@@ -121,6 +126,7 @@ export function BoardLoader() {
         setExternalChanges((count) => count + 1);
       }
       setLoadError(describe(error, LOAD_FAILED));
+      setUnreadable(error instanceof UnreadableDataError);
     }
   }, []);
 
@@ -172,6 +178,11 @@ export function BoardLoader() {
       return true;
     } catch (error) {
       setActionError(describe(error, failure));
+      // The stored data changed into something this app cannot read. Read it
+      // again, so the board is replaced by the message and its recovery steps.
+      if (error instanceof UnreadableDataError || error instanceof NewerDataError) {
+        await refresh();
+      }
       return false;
     }
   }
@@ -231,6 +242,7 @@ export function BoardLoader() {
         </button>
         <StatusFilterSelect ref={filterSelect} value={filter} />
         <ExportButton cards={loadError ? [] : (cards ?? [])} />
+        <BackupControls canReset={unreadable} onRestored={() => refresh()} />
       </div>
       <p
         role="status"

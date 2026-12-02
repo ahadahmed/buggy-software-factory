@@ -5,7 +5,12 @@ import {
   STORAGE_KEY,
   migrate,
 } from "./local-storage-adapter";
-import { CardNotFoundError, UnreadableDataError } from "./errors";
+import {
+  CardNotFoundError,
+  DataChangedError,
+  InvalidBackupError,
+  UnreadableDataError,
+} from "./errors";
 import type { Card } from "./types";
 
 const card = (overrides: Partial<Card> = {}): Card => ({
@@ -272,5 +277,150 @@ describe("subscribe", () => {
     stop();
     fire({ key: STORAGE_KEY, storageArea });
     expect(listener).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("backup and restore", () => {
+  const store = () => new LocalStorageCardStore(window.localStorage);
+  const raw = () => window.localStorage.getItem(STORAGE_KEY);
+  const stored = (cards: unknown[]) =>
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ version: CURRENT_VERSION, cards }),
+    );
+  const backupOf = (cards: unknown[]) =>
+    JSON.stringify({ version: CURRENT_VERSION, cards });
+
+  beforeEach(() => window.localStorage.clear());
+
+  it("exports every stored entry, including ones it cannot show", async () => {
+    const bad = { id: "bad" };
+    stored([card(), bad]);
+    const backup = await store().exportBackup();
+    expect(backup.readable).toBe(true);
+    expect(JSON.parse(backup.text)).toMatchObject({
+      version: CURRENT_VERSION,
+      cards: [card(), bad],
+    });
+  });
+
+  it("exports an empty board when nothing is stored", async () => {
+    const backup = await store().exportBackup();
+    expect(JSON.parse(backup.text).cards).toEqual([]);
+  });
+
+  it.each([
+    ["text that is not JSON", "{not json"],
+    ["data with no card list", '{"version":2}'],
+    ["data from a newer version", '{"version":99,"cards":[1]}'],
+  ])("exports %s exactly as stored, and changes nothing", async (_, text) => {
+    window.localStorage.setItem(STORAGE_KEY, text);
+    expect(await store().exportBackup()).toEqual({ readable: false, text });
+    expect(raw()).toBe(text);
+  });
+
+  it("restores a backup to the same cards in an empty browser", async () => {
+    const cards = [
+      card(),
+      card({ id: "2", status: "Offer", followUpDate: "2026-06-14" }),
+    ];
+    for (const c of cards) await store().saveCard(c);
+    const { text } = await store().exportBackup();
+    window.localStorage.clear();
+
+    const plan = await store().planRestore(text);
+    expect(plan.cards).toEqual(cards);
+    expect(plan.current).toEqual({ cards: 0, unreadable: 0 });
+    expect(raw()).toBeNull();
+
+    await store().applyRestore(plan);
+    expect(await store().listCards()).toEqual(cards);
+  });
+
+  it("says what a restore would replace, and writes nothing", async () => {
+    stored([card(), card({ id: "2" }), { id: "bad" }]);
+    const before = raw();
+    const plan = await store().planRestore(backupOf([card({ id: "9" })]));
+    expect(plan.current).toEqual({ cards: 2, unreadable: 1 });
+    expect(plan.cards).toEqual([card({ id: "9" })]);
+    expect(raw()).toBe(before);
+  });
+
+  it("replaces every stored entry on restore", async () => {
+    stored([card(), { id: "bad" }]);
+    await store().applyRestore(
+      await store().planRestore(backupOf([card({ id: "9" })])),
+    );
+    expect(JSON.parse(raw()!)).toEqual({
+      version: CURRENT_VERSION,
+      cards: [card({ id: "9" })],
+    });
+  });
+
+  it.each([
+    ["text that is not JSON", "{not json"],
+    ["a cut-off file", backupOf([card(), card({ id: "2" })]).slice(0, 50)],
+    ["a newer version", JSON.stringify({ version: 99, cards: [card()] })],
+    ["one invalid card", backupOf([card(), { ...card({ id: "2" }), status: "x" }])],
+    ["two cards with one id", backupOf([card(), card()])],
+  ])("refuses to plan a restore from %s, and changes nothing", async (_, text) => {
+    stored([card({ id: "kept" })]);
+    const before = raw();
+    await expect(store().planRestore(text)).rejects.toThrow(InvalidBackupError);
+    expect(raw()).toBe(before);
+  });
+
+  it("checks the file again when applying, and changes nothing if it fails", async () => {
+    stored([card({ id: "kept" })]);
+    const before = raw();
+    const plan = await store().planRestore(backupOf([card()]));
+    await expect(
+      store().applyRestore({ ...plan, text: "{not json" }),
+    ).rejects.toThrow(InvalidBackupError);
+    expect(raw()).toBe(before);
+  });
+
+  it("refuses to apply when the stored data changed after planning", async () => {
+    stored([card({ id: "kept" })]);
+    const plan = await store().planRestore(backupOf([card()]));
+    await store().saveCard(card({ id: "added elsewhere" }));
+    const changed = raw();
+    await expect(store().applyRestore(plan)).rejects.toThrow(DataChangedError);
+    expect(raw()).toBe(changed);
+  });
+
+  it.each([
+    ["text that is not JSON", "{not json"],
+    ["data from a newer version", '{"version":99,"cards":[]}'],
+  ])("replaces stored %s only through a plan", async (_, text) => {
+    window.localStorage.setItem(STORAGE_KEY, text);
+    const plan = await store().planRestore(backupOf([card()]));
+    expect(plan.current).toBeNull();
+    expect(raw()).toBe(text);
+    await store().applyRestore(plan);
+    expect(await store().listCards()).toEqual([card()]);
+  });
+
+  it("resets unreadable data to an empty board", async () => {
+    window.localStorage.setItem(STORAGE_KEY, "{not json");
+    const plan = await store().planReset();
+    expect(plan.cards).toEqual([]);
+    expect(plan.current).toBeNull();
+    expect(raw()).toBe("{not json");
+    await store().applyRestore(plan);
+    expect(await store().listCards()).toEqual([]);
+    expect(await store().countUnreadableCards()).toBe(0);
+  });
+
+  it("keeps the stored data when the write fails", async () => {
+    stored([card({ id: "kept" })]);
+    const before = raw();
+    const plan = await store().planRestore(backupOf([card()]));
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    await expect(store().applyRestore(plan)).rejects.toThrow("full");
+    vi.restoreAllMocks();
+    expect(raw()).toBe(before);
   });
 });

@@ -12,3 +12,14 @@ export class UnreadableDataError extends Error {
 export class CardNotFoundError extends Error {
   name = "CardNotFoundError";
 }
+
+// A backup file that cannot be restored. The message says why, for the user.
+export class InvalidBackupError extends Error {
+  name = "InvalidBackupError";
+}
+
+// The stored data changed between planning a restore and applying it, for
+// example in another tab.
+export class DataChangedError extends Error {
+  name = "DataChangedError";
+}

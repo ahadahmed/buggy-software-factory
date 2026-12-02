@@ -1,55 +1,24 @@
+import { parseBackup, serializeBackup } from "./backup";
 import type { CardStore } from "./card-store";
 import {
   CardNotFoundError,
+  DataChangedError,
   NewerDataError,
   UnreadableDataError,
 } from "./errors";
-import {
-  STATUSES,
-  type Card,
-  type CardEdits,
-  type Status,
-  type StoredData,
+import { CURRENT_VERSION, isCard, migrate } from "./stored-data";
+import type {
+  Backup,
+  Card,
+  CardEdits,
+  RestorePlan,
+  Status,
+  StoredData,
 } from "./types";
 
 export const STORAGE_KEY = "job-tracker:cards";
 
-// Current schema version. Bump it when the stored shape changes, and add a
-// matching step to `migrations`.
-export const CURRENT_VERSION = 2;
-
-// migrations[v] turns data at version v into version v + 1.
-// Version 0 is the unversioned shape: either a bare array of cards or an
-// object with `cards` but no `version`.
-const migrations: Array<(raw: unknown) => unknown> = [
-  (raw) => {
-    if (Array.isArray(raw)) return { version: 1, cards: raw };
-    if (raw !== null && typeof raw === "object") {
-      return { version: 1, cards: (raw as { cards?: unknown }).cards };
-    }
-    // Not a usable shape: leave it unchanged so `migrate` returns null.
-    return raw;
-  },
-  // Version 2 added the optional followUpDate, so existing cards are unchanged.
-  (raw) =>
-    raw !== null && typeof raw === "object"
-      ? { ...raw, version: 2 }
-      : raw,
-];
-
-// Whether a stored entry is a card the app can show. It checks types only, not
-// the form's rules, so that old cards are not hidden.
-function isCard(value: unknown): value is Card {
-  if (value === null || typeof value !== "object") return false;
-  const card = value as Record<string, unknown>;
-  return (
-    ["id", "company", "role", "link", "notes"].every(
-      (key) => typeof card[key] === "string",
-    ) &&
-    STATUSES.some((status) => status === card.status) &&
-    (card.followUpDate === undefined || typeof card.followUpDate === "string")
-  );
-}
+export { CURRENT_VERSION, migrate } from "./stored-data";
 
 // The entries shown as cards: valid, and the first with their id. A repeated id
 // would make a change to one card land on another.
@@ -62,42 +31,13 @@ function readable(entries: StoredData["cards"]): Card[] {
   });
 }
 
-function emptyData(): StoredData {
-  return { version: CURRENT_VERSION, cards: [] };
+// Stored data that exists but this version of the app cannot use.
+function cannotRead(error: unknown): boolean {
+  return error instanceof UnreadableDataError || error instanceof NewerDataError;
 }
 
-// Upgrades raw parsed data to the current version, one step at a time.
-// Returns null when the value is not usable: no card list, or a version that is
-// not a whole number. The entries in the list are not checked here.
-export function migrate(raw: unknown): StoredData | null {
-  let version = 0;
-  if (
-    raw !== null &&
-    typeof raw === "object" &&
-    !Array.isArray(raw) &&
-    "version" in raw
-  ) {
-    const stored = raw.version;
-    if (typeof stored !== "number" || !Number.isInteger(stored) || stored < 0) {
-      return null;
-    }
-    version = stored;
-  }
-
-  if (version > CURRENT_VERSION) {
-    throw new NewerDataError(
-      `Stored data is version ${version}, newer than supported version ${CURRENT_VERSION}. Refusing to overwrite it.`,
-    );
-  }
-
-  let data: unknown = raw;
-  for (let v = version; v < CURRENT_VERSION; v++) {
-    data = migrations[v](data);
-  }
-
-  const cards = (data as { cards?: unknown } | null)?.cards;
-  if (!Array.isArray(cards)) return null;
-  return { version: CURRENT_VERSION, cards };
+function emptyData(): StoredData {
+  return { version: CURRENT_VERSION, cards: [] };
 }
 
 export class LocalStorageCardStore implements CardStore {
@@ -107,7 +47,10 @@ export class LocalStorageCardStore implements CardStore {
   // no write can replace it. `cards` still holds the entries that are not
   // cards, so that writes keep them.
   private read(): StoredData {
-    const text = this.storage.getItem(STORAGE_KEY);
+    return this.parse(this.storage.getItem(STORAGE_KEY));
+  }
+
+  private parse(text: string | null): StoredData {
     if (text === null) return emptyData();
 
     let raw: unknown;
@@ -173,6 +116,47 @@ export class LocalStorageCardStore implements CardStore {
     const index = data.cards.findIndex((c) => isCard(c) && c.id === id);
     if (index !== -1) data.cards.splice(index, 1);
     this.write(data);
+  }
+
+  async exportBackup(): Promise<Backup> {
+    const text = this.storage.getItem(STORAGE_KEY);
+    try {
+      return { readable: true, text: serializeBackup(this.parse(text).cards) };
+    } catch (error) {
+      if (text !== null && cannotRead(error)) return { readable: false, text };
+      throw error;
+    }
+  }
+
+  async planRestore(backup: string): Promise<RestorePlan> {
+    const { cards } = parseBackup(backup);
+    const snapshot = this.storage.getItem(STORAGE_KEY);
+    let current: RestorePlan["current"];
+    try {
+      const entries = this.parse(snapshot).cards;
+      const shown = readable(entries).length;
+      current = { cards: shown, unreadable: entries.length - shown };
+    } catch (error) {
+      if (!cannotRead(error)) throw error;
+      current = null;
+    }
+    return { cards, current, text: backup, snapshot };
+  }
+
+  async planReset(): Promise<RestorePlan> {
+    return this.planRestore(serializeBackup([]));
+  }
+
+  // The one write that does not read the stored data first, so that it can
+  // replace data this app cannot read. The plan says what it replaces.
+  async applyRestore(plan: RestorePlan): Promise<void> {
+    const { cards } = parseBackup(plan.text);
+    if (this.storage.getItem(STORAGE_KEY) !== plan.snapshot) {
+      throw new DataChangedError(
+        "The stored data changed after the restore was planned.",
+      );
+    }
+    this.write({ version: CURRENT_VERSION, cards });
   }
 
   subscribe(listener: () => void): () => void {

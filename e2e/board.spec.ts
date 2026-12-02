@@ -200,3 +200,100 @@ for (const width of [375, 1280]) {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 }
+
+async function chooseBackup(page: Page, name: string, buffer: Buffer) {
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    page.getByRole("button", { name: "Restore backup" }).click(),
+  ]);
+  await chooser.setFiles({ name, mimeType: "application/json", buffer });
+}
+
+const stored = (page: Page) =>
+  page.evaluate(() => window.localStorage.getItem("job-tracker:cards"));
+
+test("restores a backup to the same cards in an empty browser", async ({
+  page,
+  browser,
+}) => {
+  await addCard(page, "Acme", "Engineer");
+  await addCard(page, "Globex", "Designer");
+  await page.getByRole("button", { name: "Move Globex, Designer to" }).click();
+  await page.getByRole("button", { name: "Offer", exact: true }).click();
+  await expect(column(page, "Offer").getByText("Globex")).toBeVisible();
+
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Download backup" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/^job-cards-backup-.+\.json$/);
+  const backup = await readFile(await download.path());
+
+  // A new context has its own, empty storage.
+  const context = await browser.newContext();
+  const empty = await context.newPage();
+  empty.on("pageerror", (error) => errors.push(error.message));
+  empty.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  await empty.goto("/");
+  await expect(
+    empty.getByRole("button", { name: "Add your first card" }),
+  ).toBeVisible();
+
+  await chooseBackup(empty, "backup.json", backup);
+  const dialog = empty.getByRole("alertdialog", { name: "Restore backup?" });
+  await expect(dialog).toContainText("backup.json has 2 cards.");
+  await dialog.getByRole("button", { name: "Restore" }).click();
+
+  await expect(column(empty, "Saved").getByText("Acme")).toBeVisible();
+  await expect(column(empty, "Offer").getByText("Globex")).toBeVisible();
+  await empty.reload();
+  await expect(column(empty, "Offer").getByText("Globex")).toBeVisible();
+  await context.close();
+});
+
+test("changes nothing when the backup file is invalid", async ({ page }) => {
+  await addCard(page, "Acme", "Engineer");
+  const before = await stored(page);
+
+  await chooseBackup(page, "broken.json", Buffer.from('{"version":2,"cards":['));
+  // Next.js adds an empty route announcer with the alert role, so match text.
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Could not restore broken.json." }),
+  ).toBeVisible();
+  await expect(page.getByRole("alertdialog")).toBeHidden();
+  expect(await stored(page)).toBe(before);
+  await expect(column(page, "Saved").getByText("Acme")).toBeVisible();
+});
+
+test("downloads unreadable data and starts an empty board", async ({
+  page,
+}) => {
+  await page.evaluate(() =>
+    window.localStorage.setItem("job-tracker:cards", "{not json"),
+  );
+  await page.reload();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "could not be read" }),
+  ).toBeVisible();
+
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Download backup" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/^job-cards-raw-.+\.txt$/);
+  expect(await readFile(await download.path(), "utf8")).toBe("{not json");
+
+  await page.getByRole("button", { name: "Start an empty board" }).click();
+  await page
+    .getByRole("alertdialog", { name: "Start an empty board?" })
+    .getByRole("button", { name: "Start over" })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Add your first card" }),
+  ).toBeVisible();
+  await addCard(page, "Acme", "Engineer");
+  await page.reload();
+  await expect(column(page, "Saved").getByText("Acme")).toBeVisible();
+});
