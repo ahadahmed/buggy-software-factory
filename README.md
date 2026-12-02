@@ -129,6 +129,8 @@ Once the app is scaffolded (step 01), do step 04 straight away so the agent can 
 - All data access goes through `lib/storage`. Components never call `localStorage` or the database directly.
 - Knowledge about Next.js comes from the bundled docs in `node_modules/next/dist/docs/`, not from memory. Skills are for workflows.
 - Do not commit secrets. Keep `.env*.local` and `local.db` out of git.
+- Merge flow for every pull request: rebase the branch onto `master`, squash and merge, then check the Vercel build on `master`. Reply on the PR with a one-line answer if a reviewer asked a question.
+- Each issue uses its own git worktree and branch. Once its pull request is merged, remove the worktree (`git worktree remove <path>`), delete the local branch, and run `git worktree prune`.
 
 ## Open decisions
 
