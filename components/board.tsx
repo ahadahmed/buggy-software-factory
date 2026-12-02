@@ -1,3 +1,15 @@
+"use client";
+
+import {
+  DndContext,
+  PointerSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import { MoveMenu } from "@/components/move-menu";
 import { STATUSES, type Card, type Status } from "@/lib/storage";
 
 // Groups cards by status. Every column is present, even when empty, and the
@@ -12,20 +24,71 @@ export function groupByStatus(cards: Card[]): Record<Status, Card[]> {
   return groups;
 }
 
+// The move a drop asks for, or null when it would change nothing.
+export function dropMove(
+  cards: Card[],
+  id: string,
+  over: string | undefined,
+): { id: string; status: Status } | null {
+  const card = cards.find((c) => c.id === id);
+  const status = STATUSES.find((s) => s === over);
+  return card && status && status !== card.status ? { id, status } : null;
+}
+
 type CardActions = {
+  onMove?: (id: string, status: Status) => void;
+  // The card that was just moved, which takes focus back.
+  movedId?: string;
   onEdit?: (card: Card) => void;
   onDelete?: (card: Card) => void;
 };
 
-function CardItem({ card, onEdit, onDelete }: { card: Card } & CardActions) {
+function CardItem({
+  card,
+  onMove,
+  movedId,
+  onEdit,
+  onDelete,
+}: { card: Card } & CardActions) {
   const name = `${card.company}, ${card.role}`;
+  const { setNodeRef, setActivatorNodeRef, listeners, transform, isDragging } =
+    useDraggable({ id: card.id, disabled: !onMove });
   return (
-    <li className="rounded-md border border-zinc-200 bg-white p-3 text-sm shadow-sm dark:border-zinc-700 dark:bg-zinc-900">
+    <li
+      ref={setNodeRef}
+      style={
+        transform
+          ? { transform: `translate(${transform.x}px, ${transform.y}px)` }
+          : undefined
+      }
+      className={`${isDragging ? "relative z-10 opacity-80 " : ""}rounded-md border border-zinc-200 bg-white p-3 text-sm shadow-sm dark:border-zinc-700 dark:bg-zinc-900`}
+    >
+      {onMove && (
+        // Pointer only: keyboard users move cards with the menu below.
+        <button
+          type="button"
+          ref={setActivatorNodeRef}
+          {...listeners}
+          tabIndex={-1}
+          aria-label={`Drag ${name}`}
+          className="float-right cursor-grab touch-none px-1 text-zinc-400"
+        >
+          ⠿
+        </button>
+      )}
       <p className="font-medium text-zinc-900 dark:text-zinc-50">
         {card.company}
       </p>
       <p className="text-zinc-600 dark:text-zinc-400">{card.role}</p>
       <div className="mt-2 flex gap-3 text-xs text-zinc-600 dark:text-zinc-400">
+        {onMove && (
+          <MoveMenu
+            label={`Move ${name} to`}
+            current={card.status}
+            focusOnMount={card.id === movedId}
+            onMove={(status) => onMove(card.id, status)}
+          />
+        )}
         {onEdit && (
           <button
             type="button"
@@ -56,10 +119,12 @@ function Column({
   cards,
   ...actions
 }: { status: Status; cards: Card[] } & CardActions) {
+  const { setNodeRef, isOver } = useDroppable({ id: status });
   return (
     <section
+      ref={setNodeRef}
       aria-label={status}
-      className="flex w-64 shrink-0 flex-col gap-3 rounded-lg bg-zinc-100 p-3 dark:bg-zinc-950"
+      className={`${isOver ? "ring-2 ring-zinc-400 " : ""}flex w-64 shrink-0 flex-col gap-3 rounded-lg bg-zinc-100 p-3 dark:bg-zinc-950`}
     >
       <h2
         className="flex items-center justify-between text-sm font-semibold text-zinc-800 dark:text-zinc-200"
@@ -83,16 +148,33 @@ export function Board({
   ...actions
 }: { cards: Card[] } & CardActions) {
   const groups = groupByStatus(cards);
+  // A small distance keeps a click on the handle from starting a drag.
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+  );
+
+  function onDragEnd({ active, over }: DragEndEvent) {
+    const move = dropMove(
+      cards,
+      String(active.id),
+      over ? String(over.id) : undefined,
+    );
+    if (move) actions.onMove?.(move.id, move.status);
+  }
+
   return (
-    <div className="flex gap-4 overflow-x-auto pb-2">
-      {STATUSES.map((status) => (
-        <Column
-          key={status}
-          status={status}
-          cards={groups[status]}
-          {...actions}
-        />
-      ))}
-    </div>
+    // A fixed id keeps server and client markup the same.
+    <DndContext id="board" sensors={sensors} onDragEnd={onDragEnd}>
+      <div className="flex gap-4 overflow-x-auto pb-2">
+        {STATUSES.map((status) => (
+          <Column
+            key={status}
+            status={status}
+            cards={groups[status]}
+            {...actions}
+          />
+        ))}
+      </div>
+    </DndContext>
   );
 }
