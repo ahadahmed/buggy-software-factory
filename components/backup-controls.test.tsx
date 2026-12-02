@@ -84,6 +84,32 @@ describe("Download backup", () => {
       card(),
       { id: "bad" },
     ]);
+    expect(screen.getByRole("status", { name: "Backup notice" })).toHaveTextContent(
+      "This backup includes 1 saved entry that could not be read. Restore backup refuses the file until that entry is fixed or removed.",
+    );
+  });
+
+  it("warns that repeated ids make the backup unrestorable", async () => {
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ version: 2, cards: [card(), card({ company: "Globex" })] }),
+    );
+    render(<BoardLoader />);
+    await screen.findByText("Acme");
+    click("Download backup");
+    await waitFor(() => expect(downloaded).toBeDefined());
+    expect(screen.getByRole("status", { name: "Backup notice" })).toHaveTextContent(
+      "includes 1 saved entry that could not be read",
+    );
+  });
+
+  it("gives no warning for a backup that restores", async () => {
+    await getCardStore().saveCard(card());
+    render(<BoardLoader />);
+    await screen.findByText("Acme");
+    click("Download backup");
+    await waitFor(() => expect(downloaded).toBeDefined());
+    expect(screen.getByRole("status", { name: "Backup notice" })).toBeEmptyDOMElement();
   });
 
   it("saves unreadable data exactly as stored", async () => {
@@ -193,6 +219,22 @@ describe("Restore backup", () => {
     expect(screen.getByText("Kept Co")).toBeInTheDocument();
   });
 
+  it("changes nothing when storage fails while checking what it replaces", async () => {
+    render(<BoardLoader />);
+    await screen.findByRole("button", { name: "Add your first card" });
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new DOMException("blocked", "SecurityError");
+    });
+    const write = vi.spyOn(Storage.prototype, "setItem");
+    chooseFile(backupOf([card()]));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not restore the backup. Check that this browser allows site storage. Nothing was changed.",
+    );
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(write).not.toHaveBeenCalled();
+  });
+
   it("changes nothing when the file cannot be read", async () => {
     await getCardStore().saveCard(card());
     const before = raw();
@@ -288,6 +330,22 @@ describe("Recovering an unreadable board", () => {
     expect(screen.getByRole("button", { name: "Add card" })).toBeEnabled();
   });
 
+  it("says a restore replaces data from a newer version, which a reload may recover", async () => {
+    const text = JSON.stringify({ version: 99, cards: [] });
+    window.localStorage.setItem(STORAGE_KEY, text);
+    render(<BoardLoader />);
+    await screen.findByRole("alert");
+    chooseFile(backupOf([card()]));
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent(
+      "They replace your saved data, which a newer version of this app wrote. Reloading the page may load that version and recover it.",
+    );
+    expect(dialog).not.toHaveTextContent("cannot read");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(raw()).toBe(text);
+  });
+
   it("starts an empty board only after confirmation", async () => {
     window.localStorage.setItem(STORAGE_KEY, "{not json");
     render(<BoardLoader />);
@@ -329,6 +387,67 @@ describe("Recovering an unreadable board", () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Saved" })).toBeNull();
     expect(raw()).toBe("null");
+
+    // After a restore, the failed move's message must not come back.
+    chooseFile(backupOf([card({ company: "Globex" })]));
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Restore" }));
+    expect(await screen.findByText("Globex")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("drops the failed move's message after starting an empty board", async () => {
+    await getCardStore().saveCard(card());
+    render(<BoardLoader />);
+    await screen.findByText("Acme");
+    window.localStorage.setItem(STORAGE_KEY, "null");
+    click("Move Acme, Engineer to");
+    click("Offer");
+
+    await screen.findByRole("button", { name: "Start an empty board" });
+    click("Start an empty board");
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start over" }));
+    expect(
+      await screen.findByRole("button", { name: "Add your first card" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says so when an empty board cannot be planned", async () => {
+    window.localStorage.setItem(STORAGE_KEY, "{not json");
+    render(<BoardLoader />);
+    await screen.findByRole("alert");
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new DOMException("blocked", "SecurityError");
+    });
+    click("Start an empty board");
+
+    expect(
+      await screen.findByText(
+        "Could not start an empty board. Check that this browser allows site storage. Nothing was changed.",
+      ),
+    ).toHaveAttribute("role", "alert");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    vi.restoreAllMocks();
+    expect(raw()).toBe("{not json");
+  });
+
+  it("starts no empty board when the data changed before it is confirmed", async () => {
+    window.localStorage.setItem(STORAGE_KEY, "{not json");
+    render(<BoardLoader />);
+    await screen.findByRole("alert");
+    click("Start an empty board");
+    const dialog = await screen.findByRole("alertdialog");
+
+    // As if another tab wrote while the dialog was open.
+    window.localStorage.setItem(STORAGE_KEY, "{still not json");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start over" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Your saved cards changed, perhaps in another tab. Nothing was changed.",
+    );
+    expect(raw()).toBe("{still not json");
   });
 
   it.each([

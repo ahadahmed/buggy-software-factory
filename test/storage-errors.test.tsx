@@ -67,8 +67,11 @@ describe("storage errors", () => {
     );
     render(<BoardLoader />);
     expect(await screen.findByText("Acme")).toBeInTheDocument();
-    expect(screen.getByRole("status", { name: "Storage warning" })).toHaveTextContent(
-      "Saved cards that could not be read: 1",
+    const warning = screen.getByRole("status", { name: "Storage warning" });
+    expect(warning).toHaveTextContent("Saved cards that could not be read: 1");
+    // Download backup keeps them; only the board and the CSV leave them out.
+    expect(warning).toHaveTextContent(
+      "They are not shown or in the CSV export, but are still in this browser's storage and in Download backup.",
     );
   });
 

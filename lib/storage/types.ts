@@ -32,10 +32,15 @@ export type StoredData = {
 
 // A backup to download. When the stored data cannot be read, `readable` is
 // false and `text` is the stored text exactly as it is, so nothing is lost.
-export type Backup = {
-  text: string;
-  readable: boolean;
-};
+export type Backup =
+  | {
+      text: string;
+      readable: true;
+      // Entries in the file that restore refuses: not valid cards, or a
+      // repeated id. Any of them makes the whole file unrestorable as it is.
+      unrestorable: number;
+    }
+  | { text: string; readable: false };
 
 // What a restore would do. Nothing is written until it is applied.
 export type RestorePlan = {
@@ -44,6 +49,9 @@ export type RestorePlan = {
   // What it replaces: counts of stored entries, or null when the stored data
   // cannot be read by this version of the app.
   current: { cards: number; unreadable: number } | null;
+  // True when `current` is null because a newer version of the app wrote the
+  // stored data. Loading that version may still read it.
+  newer: boolean;
   // The backup text. It is checked again when the plan is applied.
   text: string;
   // The stored text when the plan was made. Applying stops if it changed.

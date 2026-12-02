@@ -121,7 +121,12 @@ export class LocalStorageCardStore implements CardStore {
   async exportBackup(): Promise<Backup> {
     const text = this.storage.getItem(STORAGE_KEY);
     try {
-      return { readable: true, text: serializeBackup(this.parse(text).cards) };
+      const entries = this.parse(text).cards;
+      return {
+        readable: true,
+        text: serializeBackup(entries),
+        unrestorable: entries.length - readable(entries).length,
+      };
     } catch (error) {
       if (text !== null && cannotRead(error)) return { readable: false, text };
       throw error;
@@ -132,6 +137,7 @@ export class LocalStorageCardStore implements CardStore {
     const { cards } = parseBackup(backup);
     const snapshot = this.storage.getItem(STORAGE_KEY);
     let current: RestorePlan["current"];
+    let newer = false;
     try {
       const entries = this.parse(snapshot).cards;
       const shown = readable(entries).length;
@@ -139,8 +145,9 @@ export class LocalStorageCardStore implements CardStore {
     } catch (error) {
       if (!cannotRead(error)) throw error;
       current = null;
+      newer = error instanceof NewerDataError;
     }
-    return { cards, current, text: backup, snapshot };
+    return { cards, current, newer, text: backup, snapshot };
   }
 
   async planReset(): Promise<RestorePlan> {

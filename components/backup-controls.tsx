@@ -30,16 +30,22 @@ function saveFile(text: string, name: string, type: string) {
 // What a pending restore replaces, in words.
 function describePlan({ plan, fileName }: Pending): string[] {
   const { current } = plan;
+  const recover = plan.newer
+    ? " Reloading the page may load that version and recover it."
+    : "";
+  const whose = plan.newer
+    ? "which a newer version of this app wrote"
+    : "which this app cannot read";
+  const backUp = " Download a backup first if you may need it.";
   if (fileName === undefined) {
     return [
       current
         ? `The ${count(current.cards + current.unreadable, "saved entry", "saved entries")} in this browser will be deleted.`
-        : "Your saved data, which this app cannot read, will be deleted. Download a backup first if you may need it.",
+        : `Your saved data, ${whose}, will be deleted.${recover}${backUp}`,
       "This cannot be undone.",
     ];
   }
-  let replaces =
-    "They replace your saved data, which this app cannot read. Download a backup first if you may need it.";
+  let replaces = `They replace your saved data, ${whose}.${recover}${backUp}`;
   if (current) {
     replaces = `They replace the ${count(current.cards, "card", "cards")} saved in this browser`;
     if (current.unreadable > 0) {
@@ -82,12 +88,18 @@ export function BackupControls({
   async function download() {
     start();
     try {
-      const { text, readable } = await getCardStore().exportBackup();
+      const backup = await getCardStore().exportBackup();
       const day = toIsoDate(new Date());
-      if (readable) {
-        saveFile(text, `job-cards-backup-${day}.json`, "application/json");
-      } else {
-        saveFile(text, `job-cards-raw-${day}.txt`, "text/plain");
+      if (!backup.readable) {
+        saveFile(backup.text, `job-cards-raw-${day}.txt`, "text/plain");
+        return;
+      }
+      saveFile(backup.text, `job-cards-backup-${day}.json`, "application/json");
+      const n = backup.unrestorable;
+      if (n > 0) {
+        setNotice(
+          `This backup includes ${count(n, "saved entry", "saved entries")} that could not be read. Restore backup refuses the file until ${n === 1 ? "that entry is" : "they are"} fixed or removed.`,
+        );
       }
     } catch {
       setError(

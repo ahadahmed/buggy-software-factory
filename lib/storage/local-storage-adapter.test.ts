@@ -304,6 +304,18 @@ describe("backup and restore", () => {
     });
   });
 
+  it.each([
+    ["an invalid entry", [card(), { id: "bad" }], 1],
+    ["two entries with one id", [card(), card({ company: "Globex" })], 1],
+    ["only cards", [card(), card({ id: "2" })], 0],
+  ])("counts what a restore would refuse in a backup with %s", async (_, entries, count) => {
+    stored(entries);
+    expect(await store().exportBackup()).toMatchObject({
+      readable: true,
+      unrestorable: count,
+    });
+  });
+
   it("exports an empty board when nothing is stored", async () => {
     const backup = await store().exportBackup();
     expect(JSON.parse(backup.text).cards).toEqual([]);
@@ -342,6 +354,7 @@ describe("backup and restore", () => {
     const before = raw();
     const plan = await store().planRestore(backupOf([card({ id: "9" })]));
     expect(plan.current).toEqual({ cards: 2, unreadable: 1 });
+    expect(plan.newer).toBe(false);
     expect(plan.cards).toEqual([card({ id: "9" })]);
     expect(raw()).toBe(before);
   });
@@ -390,12 +403,13 @@ describe("backup and restore", () => {
   });
 
   it.each([
-    ["text that is not JSON", "{not json"],
-    ["data from a newer version", '{"version":99,"cards":[]}'],
-  ])("replaces stored %s only through a plan", async (_, text) => {
+    ["text that is not JSON", "{not json", false],
+    ["data from a newer version", '{"version":99,"cards":[]}', true],
+  ])("replaces stored %s only through a plan", async (_, text, newer) => {
     window.localStorage.setItem(STORAGE_KEY, text);
     const plan = await store().planRestore(backupOf([card()]));
     expect(plan.current).toBeNull();
+    expect(plan.newer).toBe(newer);
     expect(raw()).toBe(text);
     await store().applyRestore(plan);
     expect(await store().listCards()).toEqual([card()]);

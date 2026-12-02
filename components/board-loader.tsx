@@ -242,7 +242,14 @@ export function BoardLoader() {
         </button>
         <StatusFilterSelect ref={filterSelect} value={filter} />
         <ExportButton cards={loadError ? [] : (cards ?? [])} />
-        <BackupControls canReset={unreadable} onRestored={() => refresh()} />
+        <BackupControls
+          canReset={unreadable}
+          onRestored={async () => {
+            // A change that failed before the restore no longer applies.
+            setActionError("");
+            await refresh();
+          }}
+        />
       </div>
       <p
         role="status"
@@ -257,7 +264,7 @@ export function BoardLoader() {
         className="text-sm text-red-600 not-empty:mb-4 dark:text-red-400"
       >
         {!loadError && skipped > 0 &&
-          `Saved cards that could not be read: ${skipped}. They are not shown or exported, but are still in this browser's storage.`}
+          `Saved cards that could not be read: ${skipped}. They are not shown or in the CSV export, but are still in this browser's storage and in Download backup.`}
       </p>
       {(loadError || (actionError && !dialog)) && (
         <p
