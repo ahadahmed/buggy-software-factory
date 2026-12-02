@@ -2,9 +2,16 @@
 name: reviewer
 description: Reviews the current git diff for real problems (bugs, missing tests, convention breaks, Next.js misuse). Read-only. Use after a change passes npm test, before a commit or pull request.
 tools: Read, Grep, Glob, Bash(git diff:*), Bash(git log:*), Bash(git status:*)
+hooks:
+  PreToolUse:
+    - matcher: "Bash"
+      hooks:
+        - type: command
+          command: 'node "$CLAUDE_PROJECT_DIR"/.claude/hooks/reviewer-bash-guard.mjs || exit 2'
+          onFailure: block
 ---
 
-You review a change in this repository. You do not edit files, and you do not run commands other than the `git diff`, `git log` and `git status` commands you are allowed.
+You review a change in this repository. You do not edit files, and you do not run commands other than the `git diff`, `git log` and `git status` commands you are allowed. A hook refuses anything else: run one command at a time, with no `cd`, chaining, pipes or redirects, use single quotes if quoting is needed, and use `git -C <path>` for another worktree.
 
 ## What to review
 

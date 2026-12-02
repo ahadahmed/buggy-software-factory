@@ -4,6 +4,7 @@
 
 | Issue | Time spent | Iterations until tests pass | Reviewer findings (real / false) | Manual fixes |
 |---|---|---|---|---|
+| #46 | not measured | 1 unexplained failure of 2 tests in one run before review; all passed after | 4 real / 0 false (self-graded) | 0 |
 | #51 | not measured | all passed | not run (workflow file only) | 0 |
 | #49 | not measured | all passed first time | 0 | 0 |
 | #43 | not measured | all passed after review fixes | 2 real / 0 false (plus a docs note) | 0 |
@@ -204,6 +205,10 @@ One entry per feature, five lines.
 ### #51 Check pull requests in CI
 - Asked for: issue #51 (from the audit).
 - Claude did: Added a CI workflow: lint, type check, tests and build on pull requests and master.
+
+### #46 Restrict the reviewer's Bash with a hook
+- Asked for: issue #46 (from the audit).
+- Claude did: A hook limits the reviewer agent's Bash to git status, diff and log, in both copies.
 
 ## Session record up to 2026-12-02
 
