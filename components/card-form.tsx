@@ -1,0 +1,107 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { Dialog } from "@/components/dialog";
+import { cardSchema, type CardFields } from "@/lib/card-schema";
+import type { Card } from "@/lib/storage";
+
+const FIELDS = [
+  { name: "company", label: "Company" },
+  { name: "role", label: "Role" },
+  { name: "link", label: "Posting link" },
+  { name: "notes", label: "Notes" },
+] as const;
+
+// One form for both create (no card) and edit.
+export function CardForm({
+  card,
+  onSave,
+  onCancel,
+}: {
+  card?: Card;
+  onSave: (card: Card) => void;
+  onCancel: () => void;
+}) {
+  const [values, setValues] = useState<CardFields>({
+    company: card?.company ?? "",
+    role: card?.role ?? "",
+    link: card?.link ?? "",
+    notes: card?.notes ?? "",
+  });
+  const [errors, setErrors] = useState<
+    Partial<Record<keyof CardFields, string>>
+  >({});
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    const result = cardSchema.safeParse(values);
+    if (!result.success) {
+      setErrors(
+        Object.fromEntries(
+          result.error.issues.map((issue) => [issue.path[0], issue.message]),
+        ),
+      );
+      return;
+    }
+    onSave({
+      id: card?.id ?? crypto.randomUUID(),
+      status: card?.status ?? "Saved",
+      ...result.data,
+    });
+  }
+
+  return (
+    <Dialog title={card ? "Edit card" : "Add card"} onClose={onCancel}>
+      <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-3">
+        {FIELDS.map(({ name, label }) => {
+          const error = errors[name];
+          const props = {
+            id: `card-${name}`,
+            value: values[name],
+            "aria-invalid": error ? true : undefined,
+            "aria-describedby": error ? `card-${name}-error` : undefined,
+            onChange: (e: { target: { value: string } }) =>
+              setValues({ ...values, [name]: e.target.value }),
+            className:
+              "rounded-md border border-zinc-300 bg-transparent px-2 py-1 text-sm dark:border-zinc-700",
+          };
+          return (
+            <div key={name} className="flex flex-col gap-1">
+              <label htmlFor={props.id} className="text-sm font-medium">
+                {label}
+              </label>
+              {name === "notes" ? (
+                <textarea rows={3} {...props} />
+              ) : (
+                <input type="text" {...props} />
+              )}
+              {error && (
+                <p
+                  id={`card-${name}-error`}
+                  className="text-sm text-red-600 dark:text-red-400"
+                >
+                  {error}
+                </p>
+              )}
+            </div>
+          );
+        })}
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="rounded-md px-3 py-1.5 text-sm"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="rounded-md bg-zinc-900 px-3 py-1.5 text-sm text-white dark:bg-zinc-100 dark:text-zinc-900"
+          >
+            Save
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}

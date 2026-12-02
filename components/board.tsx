@@ -12,18 +12,50 @@ export function groupByStatus(cards: Card[]): Record<Status, Card[]> {
   return groups;
 }
 
-function CardItem({ card }: { card: Card }) {
+type CardActions = {
+  onEdit?: (card: Card) => void;
+  onDelete?: (card: Card) => void;
+};
+
+function CardItem({ card, onEdit, onDelete }: { card: Card } & CardActions) {
+  const name = `${card.company}, ${card.role}`;
   return (
     <li className="rounded-md border border-zinc-200 bg-white p-3 text-sm shadow-sm dark:border-zinc-700 dark:bg-zinc-900">
       <p className="font-medium text-zinc-900 dark:text-zinc-50">
         {card.company}
       </p>
       <p className="text-zinc-600 dark:text-zinc-400">{card.role}</p>
+      <div className="mt-2 flex gap-3 text-xs text-zinc-600 dark:text-zinc-400">
+        {onEdit && (
+          <button
+            type="button"
+            aria-label={`Edit ${name}`}
+            onClick={() => onEdit(card)}
+            className="underline"
+          >
+            Edit
+          </button>
+        )}
+        {onDelete && (
+          <button
+            type="button"
+            aria-label={`Delete ${name}`}
+            onClick={() => onDelete(card)}
+            className="underline"
+          >
+            Delete
+          </button>
+        )}
+      </div>
     </li>
   );
 }
 
-function Column({ status, cards }: { status: Status; cards: Card[] }) {
+function Column({
+  status,
+  cards,
+  ...actions
+}: { status: Status; cards: Card[] } & CardActions) {
   return (
     <section
       aria-label={status}
@@ -39,19 +71,27 @@ function Column({ status, cards }: { status: Status; cards: Card[] }) {
       </h2>
       <ul className="flex flex-col gap-2">
         {cards.map((card) => (
-          <CardItem key={card.id} card={card} />
+          <CardItem key={card.id} card={card} {...actions} />
         ))}
       </ul>
     </section>
   );
 }
 
-export function Board({ cards }: { cards: Card[] }) {
+export function Board({
+  cards,
+  ...actions
+}: { cards: Card[] } & CardActions) {
   const groups = groupByStatus(cards);
   return (
     <div className="flex gap-4 overflow-x-auto pb-2">
       {STATUSES.map((status) => (
-        <Column key={status} status={status} cards={groups[status]} />
+        <Column
+          key={status}
+          status={status}
+          cards={groups[status]}
+          {...actions}
+        />
       ))}
     </div>
   );
