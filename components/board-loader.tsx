@@ -21,8 +21,10 @@ import { restoreFocus } from "@/components/restore-focus";
 import { ExportButton } from "@/components/export-button";
 import { BackupControls } from "@/components/backup-controls";
 import { StatsHeader } from "@/components/stats-header";
+import { BrowserImport } from "@/components/browser-import";
 import { toIsoDate } from "@/lib/overdue";
 import {
+  CardChangedError,
   CardNotFoundError,
   getCardStore,
   NewerDataError,
@@ -37,16 +39,18 @@ type OpenDialog =
   | { type: "edit"; card: Card }
   | { type: "delete"; card: Card };
 
-// What to tell the user about a failed storage call.
-function describe(error: unknown, fallback: string): string {
+// What to tell the user about a failed storage call. `changed` says what a
+// CardChangedError means for this change.
+function describe(error: unknown, fallback: string, changed = fallback): string {
   if (error instanceof CardNotFoundError) {
-    return "This card is no longer saved. It may have been deleted in another tab. Nothing was saved.";
+    return "This card is no longer saved. It may have been deleted in another browser or tab. Nothing was saved.";
   }
+  if (error instanceof CardChangedError) return changed;
   if (error instanceof UnreadableDataError) {
-    return "Your saved cards could not be read. Nothing was changed. They are still in this browser's storage, so do not clear this site's data. Download backup saves them as they are. Then restore a backup, or start an empty board.";
+    return "The saved cards could not be read. Nothing was changed, and they are still stored. Download backup saves them as they are. Then restore a backup, or start an empty board.";
   }
   return error instanceof NewerDataError
-    ? "Your saved cards were written by a newer version of this app. Reload the page. Download backup saves them as they are."
+    ? "The saved cards were written by a newer version of this app. Nothing was changed. Reload the page. Download backup saves them as they are."
     : fallback;
 }
 
@@ -60,11 +64,11 @@ function onTabShown(check: () => void) {
 const currentDay = () => toIsoDate(new Date());
 
 const LOAD_FAILED =
-  "Could not read your saved cards. Check that this browser allows site storage, then reload the page.";
+  "Could not load your saved cards. Check your connection, then reload the page.";
 
-// Browser-only: reads cards from storage after mount and when they change in
-// another tab, renders the board, and handles moving cards and the add, edit and
-// delete dialogs.
+// Browser-only: reads the cards after mount and when they change in another
+// browser or tab, renders the board, and handles moving cards and the add,
+// edit and delete dialogs.
 export function BoardLoader() {
   // undefined until storage has been read.
   const [cards, setCards] = useState<Card[]>();
@@ -111,11 +115,15 @@ export function BoardLoader() {
   const [, setExternalChanges] = useState(0);
 
   // Reads the cards again. A successful read also ends an earlier failure.
-  const refresh = useCallback(async (external = false) => {
+  // Returns the cards read, or undefined when the read failed or a later one
+  // took its place.
+  const refresh = useCallback(async (external = false): Promise<
+    Card[] | undefined
+  > => {
     const read = ++latestRead.current;
     try {
-      const next = await getCardStore().listCards();
-      const invalid = await getCardStore().countUnreadableCards();
+      const { cards: next, unreadable: invalid } =
+        await getCardStore().readBoard();
       if (read !== latestRead.current) return;
       if (external) {
         focused.current = document.activeElement as HTMLElement | null;
@@ -127,6 +135,7 @@ export function BoardLoader() {
       setSkipped(invalid);
       setLoadError("");
       setUnreadable(false);
+      return next;
     } catch (error) {
       if (read !== latestRead.current) return;
       if (external) {
@@ -142,7 +151,9 @@ export function BoardLoader() {
     const reads = latestRead;
     let stop: (() => void) | undefined;
     try {
-      stop = getCardStore().subscribe(() => refresh(true));
+      stop = getCardStore().subscribe(async () => {
+        await refresh(true);
+      });
     } catch {
       // The read below reports why storage cannot be used.
     }
@@ -179,45 +190,67 @@ export function BoardLoader() {
   const close = () => open(null);
 
   // Runs one write. False, with a message set, when it failed.
-  async function write(change: () => Promise<void>, failure: string) {
+  async function write(
+    change: () => Promise<void>,
+    failure: string,
+    changed?: string,
+  ) {
     setActionError("");
     try {
       await change();
       return true;
     } catch (error) {
-      setActionError(describe(error, failure));
-      // The stored data changed into something this app cannot read. Read it
-      // again, so the board is replaced by the message and its recovery steps.
-      if (error instanceof UnreadableDataError || error instanceof NewerDataError) {
+      setActionError(describe(error, failure, changed));
+      // The stored data changed elsewhere, or into something this app cannot
+      // read. Read it again, so the board shows what is stored now, or the
+      // message and its recovery steps.
+      if (
+        error instanceof UnreadableDataError ||
+        error instanceof NewerDataError ||
+        error instanceof CardChangedError ||
+        error instanceof CardNotFoundError
+      ) {
         await refresh();
       }
       return false;
     }
   }
 
+  // The card as the board shows it now.
+  const shown = (id: string) => cards?.find((c) => c.id === id);
+
   async function save(card: Card, edits?: CardEdits) {
+    // An edit changes only fields that still hold what the form opened with.
+    const base = dialog?.type === "edit" ? dialog.card : undefined;
     const saved = await write(
       () =>
-        edits
-          ? getCardStore().updateCard(card.id, edits)
-          : getCardStore().saveCard(card),
-      "Could not save the card. Browser storage may be full or blocked.",
+        edits && base
+          ? getCardStore().updateCard(card.id, edits, base)
+          : getCardStore().addCard(card),
+      "Could not save the card. Check your connection and try again.",
+      base
+        ? "This card was changed elsewhere after you opened it. Nothing was saved. Cancel, then open the card again to see the change."
+        : "Could not save the card. Reload the page and try again.",
     );
     if (!saved) return;
-    await refresh();
-    // An edit saves only the changed fields. The rest, such as the status, are
-    // as the board last read them.
-    const result = edits
-      ? { ...(cards?.find((c) => c.id === card.id) ?? card), ...edits }
-      : card;
+    const now = (await refresh())?.find((c) => c.id === card.id);
+    // An edit saves only the changed fields. The rest, such as the status, may
+    // have been changed elsewhere, so say where the card is now. Without a
+    // fresh read, they are as the board last read them.
+    const result =
+      now ??
+      (edits
+        ? { ...(cards?.find((c) => c.id === card.id) ?? card), ...edits }
+        : card);
     setNotice(hiddenNotice(result, statuses, term, !!edits));
     close();
   }
 
-  async function remove(id: string) {
+  async function remove(card: Card) {
     const removed = await write(
-      () => getCardStore().deleteCard(id),
-      "Could not delete the card. Browser storage may be full or blocked.",
+      () => getCardStore().deleteCard(card.id, shown(card.id) ?? card),
+      "Could not delete the card. Check your connection and try again.",
+      "This card was changed elsewhere. Nothing was deleted. Check the card as it is now, then delete it again if you still want to.",
     );
     if (!removed) return;
     await refresh();
@@ -226,9 +259,12 @@ export function BoardLoader() {
 
   // The menu and drag and drop both end up here.
   async function moveCard(id: string, status: Status) {
+    const card = shown(id);
+    if (!card) return;
     const moved = await write(
-      () => getCardStore().moveCard(id, status),
-      "Could not move the card. Browser storage may be full or blocked, or the card was removed. Reload the page to check.",
+      () => getCardStore().moveCard(id, status, card.status),
+      "Could not move the card. Check your connection, or reload the page to check that the card is still there.",
+      "This card was moved or changed elsewhere. Nothing was moved. The board now shows where it is.",
     );
     if (!moved) return;
     setMovedId(id);
@@ -274,7 +310,7 @@ export function BoardLoader() {
         className="text-sm text-red-600 not-empty:mb-4 dark:text-red-400"
       >
         {!loadError && skipped > 0 &&
-          `Saved cards that could not be read: ${skipped}. They are not shown or in the CSV export, but are still in this browser's storage and in Download backup.`}
+          `Saved cards that could not be read: ${skipped}. They are not shown or in the CSV export, but are still stored and in Download backup.`}
       </p>
       {(loadError || (actionError && !dialog)) && (
         <p
@@ -285,6 +321,12 @@ export function BoardLoader() {
           {loadError || actionError}
         </p>
       )}
+      <BrowserImport
+        databaseEmpty={!loadError && cards?.length === 0 && skipped === 0}
+        onImported={async () => {
+          await refresh();
+        }}
+      />
       {!loadError && cards?.length === 0 && (
         <div className="mb-4 rounded-lg border border-dashed border-zinc-300 p-4 text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
           <p className="mb-2">
@@ -325,7 +367,7 @@ export function BoardLoader() {
         <DeleteConfirm
           card={cards?.find((c) => c.id === dialog.card.id) ?? dialog.card}
           error={actionError}
-          onConfirm={() => remove(dialog.card.id)}
+          onConfirm={() => remove(dialog.card)}
           onCancel={close}
         />
       )}

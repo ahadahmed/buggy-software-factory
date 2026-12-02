@@ -23,7 +23,16 @@ export type Card = {
 // The fields an edit may change. Moving a card changes its status.
 export type CardEdits = Partial<Omit<Card, "id" | "status">>;
 
-// Shape of the data stored in localStorage at the current schema version.
+// The cards on the board, and a token that changes with any stored change.
+export type BoardData = {
+  cards: Card[];
+  // Stored entries that are not valid cards. They are kept, but never listed.
+  unreadable: number;
+  token: string;
+};
+
+// Shape of card data at the current schema version, as kept in a backup file
+// or in the localStorage of browsers that used the app before the database.
 export type StoredData = {
   version: number;
   // Entries are checked when read: some may not be a valid Card.
@@ -47,13 +56,11 @@ export type RestorePlan = {
   // The cards the restore stores.
   cards: Card[];
   // What it replaces: counts of stored entries, or null when the stored data
-  // cannot be read by this version of the app.
+  // cannot be read by this version of the app. Data from a newer version is
+  // never replaced: planning a restore over it fails instead.
   current: { cards: number; unreadable: number } | null;
-  // True when `current` is null because a newer version of the app wrote the
-  // stored data. Loading that version may still read it.
-  newer: boolean;
   // The backup text. It is checked again when the plan is applied.
   text: string;
-  // The stored text when the plan was made. Applying stops if it changed.
-  snapshot: string | null;
+  // The change token when the plan was made. Applying stops if it changed.
+  snapshot: string;
 };

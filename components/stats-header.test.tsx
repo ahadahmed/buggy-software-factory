@@ -1,5 +1,4 @@
 import {
-  act,
   fireEvent,
   render,
   screen,
@@ -8,17 +7,17 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BoardLoader } from "@/components/board-loader";
 import { getCardStore, type Card, type Status } from "@/lib/storage";
-import { STORAGE_KEY } from "@/lib/storage/local-storage-adapter";
+import { withTestCardStore } from "@/test/card-store-harness";
 
 let query = "";
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(query),
 }));
 
+const harness = withTestCardStore();
+
 afterEach(() => {
   query = "";
-  window.localStorage.clear();
-  vi.restoreAllMocks();
 });
 
 const card = (id: string, status: Status = "Saved"): Card => ({
@@ -62,19 +61,16 @@ const click = (name: string) =>
 const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
-const changeElsewhere = (data: string) =>
-  act(async () => {
-    window.localStorage.setItem(STORAGE_KEY, data);
-    window.dispatchEvent(
-      new StorageEvent("storage", {
-        key: STORAGE_KEY,
-        storageArea: window.localStorage,
-      }),
-    );
-  });
+// Data this version cannot read: all of it, or one stored row.
+const makeUnreadable = () =>
+  harness.sql("UPDATE meta SET data_version = 'x'");
+const addUnreadableRow = () =>
+  harness.sql(
+    "INSERT INTO cards VALUES ('bad', 'Bad', 'Dev', '', '', 'Ghosted', NULL, 99)",
+  );
 
 const seed = async (...cards: Card[]) => {
-  for (const each of cards) await getCardStore().saveCard(each);
+  for (const each of cards) await getCardStore().addCard(each);
 };
 
 describe("stats header", () => {
@@ -140,7 +136,7 @@ describe("stats header", () => {
   });
 
   it("is absent when the cards cannot be read", async () => {
-    window.localStorage.setItem(STORAGE_KEY, "{not json");
+    await makeUnreadable();
     render(<BoardLoader />);
     await screen.findByRole("alert");
     expect(header()).toBeNull();
@@ -150,26 +146,23 @@ describe("stats header", () => {
     await seed(card("a"));
     render(<BoardLoader />);
     await waitFor(() => expect(header()).not.toBeNull());
-    await changeElsewhere("{not json");
+    // Another browser, or a newer version, leaves data this one cannot read.
+    await makeUnreadable();
+    await harness.poll();
     await screen.findByRole("alert");
     expect(header()).toBeNull();
   });
 
   it("is absent, not all zeros, when no stored entry can be read", async () => {
-    window.localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ version: 2, cards: [{ id: "bad" }] }),
-    );
+    await addUnreadableRow();
     render(<BoardLoader />);
     await screen.findByText(/could not be read: 1/);
     expect(header()).toBeNull();
   });
 
   it("says when entries are left out of the counts", async () => {
-    window.localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ version: 2, cards: [card("a"), { id: "bad" }] }),
-    );
+    await seed(card("a"));
+    await addUnreadableRow();
     render(<BoardLoader />);
     await shows(stats([1, 0, 0, 0, 0], 1, "0% (0 of 1)"));
     expect(header()).toHaveTextContent("Unreadable entries are not counted.");

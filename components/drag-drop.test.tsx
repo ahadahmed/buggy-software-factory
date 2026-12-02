@@ -1,9 +1,12 @@
 import { act, render, screen, within } from "@testing-library/react";
 import type { DragEndEvent } from "@dnd-kit/core";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BoardLoader } from "@/components/board-loader";
 import { getCardStore } from "@/lib/storage";
+import { withTestCardStore } from "@/test/card-store-harness";
+
+withTestCardStore();
 
 // jsdom has no layout, so capture the drop handler and call it directly.
 let drop: (event: DragEndEvent) => void;
@@ -18,13 +21,10 @@ vi.mock("@dnd-kit/core", async (importOriginal) => ({
   },
 }));
 
-afterEach(() => {
-  window.localStorage.clear();
-});
 
 describe("drag and drop", () => {
   it("stores the move when a card is dropped on a column", async () => {
-    await getCardStore().saveCard({
+    await getCardStore().addCard({
       id: "1",
       company: "Acme",
       role: "Engineer",

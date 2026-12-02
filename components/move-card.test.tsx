@@ -1,12 +1,12 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { dropMove } from "@/components/board";
 import { BoardLoader } from "@/components/board-loader";
 import { getCardStore, type Card } from "@/lib/storage";
+import { withTestCardStore } from "@/test/card-store-harness";
 
-afterEach(() => {
-  window.localStorage.clear();
-});
+withTestCardStore();
+
 
 const card: Card = {
   id: "1",
@@ -45,7 +45,7 @@ describe("Move to menu", () => {
   };
 
   it("lists only the other columns, and moves nothing by opening", async () => {
-    await getCardStore().saveCard(card);
+    await getCardStore().addCard(card);
     render(<BoardLoader />);
     const toggle = await openMenu();
     expect(toggle).toHaveAttribute("aria-expanded", "true");
@@ -57,7 +57,7 @@ describe("Move to menu", () => {
   });
 
   it("closes on Escape and returns focus to the toggle", async () => {
-    await getCardStore().saveCard(card);
+    await getCardStore().addCard(card);
     render(<BoardLoader />);
     const toggle = await openMenu();
     fireEvent.keyDown(screen.getByRole("button", { name: "Offer" }), {
@@ -68,7 +68,7 @@ describe("Move to menu", () => {
   });
 
   it("moves the card, keeps focus on it, and survives a remount", async () => {
-    await getCardStore().saveCard(card);
+    await getCardStore().addCard(card);
     const spy = vi.spyOn(getCardStore(), "moveCard");
     const first = render(<BoardLoader />);
     await openMenu();
@@ -76,7 +76,7 @@ describe("Move to menu", () => {
     const interview = screen.getByRole("region", { name: "Interview" });
     expect(await within(interview).findByText("Acme")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: menuName })).toHaveFocus();
-    expect(spy).toHaveBeenCalledWith("1", "Interview");
+    expect(spy).toHaveBeenCalledWith("1", "Interview", "Saved");
     spy.mockRestore();
 
     first.unmount();
@@ -86,7 +86,7 @@ describe("Move to menu", () => {
   });
 
   it("gives each card a drag handle", async () => {
-    await getCardStore().saveCard(card);
+    await getCardStore().addCard(card);
     render(<BoardLoader />);
     expect(
       await screen.findByRole("button", { name: "Drag Acme, Engineer" }),

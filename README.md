@@ -17,7 +17,7 @@ Non-goals: login, multi-user support, email integration. Anything that does not 
 
 - A kanban board with five columns: Saved, Applied, Interview, Offer, Rejected.
 - A card holds company, role, posting link, notes and an optional follow-up date. Cards can be added, edited, deleted and moved between columns by drag and drop or a menu.
-- Data starts in browser `localStorage` behind one async storage module. A later step moves it to a hosted SQLite database (Turso with Drizzle ORM), called from Next.js server actions only.
+- Cards are in a shared SQLite database (Turso with Drizzle ORM), so every browser sees the same board. Changes go through Next.js server actions and reads through GET route handlers, all in `lib/storage`. Cards that earlier versions kept in a browser's `localStorage` can be imported once into an empty board; the browser's copy is left as it is.
 - Features added through the workflow: status filter, CSV export, follow-up date with an overdue badge, JSON backup and restore, a stats header, search by company or role.
 
 ## Stack
@@ -29,7 +29,7 @@ Non-goals: login, multi-user support, email integration. Anything that does not 
 | Tests | Vitest and React Testing Library; Playwright end to end |
 | CI | GitHub Actions |
 | Hosting | Vercel (preview deploy on every branch push) |
-| Database (later) | Turso (libSQL, SQLite-compatible) with Drizzle ORM |
+| Database | Turso (libSQL, SQLite-compatible) with Drizzle ORM |
 | Agent tooling | Claude Code, Next.js MCP server (`next-devtools-mcp`) |
 
 ## The workflow every feature follows
@@ -122,6 +122,18 @@ Then for each issue:
 
 Decided on 2026-12-02 (#18): Vercel login is the only gate. The app has no passcode or accounts, and one shared database means everyone who gets past that login sees and can change the same cards. Keep Vercel deployment protection on; turning it off, or handing out the automation bypass secret or a share link, exposes the data. Previews and end-to-end tests use a separate database from production.
 
+## Database
+
+- `VERCEL_ENV` alone picks the database (`lib/storage/db/target.mjs`):
+  - `production`: `APPLICATION_TRACKER_TURSO_DATABASE_URL` and `APPLICATION_TRACKER_TURSO_AUTH_TOKEN`.
+  - `preview`: `APPLICATION_TRACKER_PREVIEW_DATABASE_TURSO_DATABASE_URL` and `APPLICATION_TRACKER_PREVIEW_DATABASE_TURSO_AUTH_TOKEN`. It never falls back to the production variables.
+  - A missing variable there stops the build and fails every request.
+  - Anything else (local runs, tests, CI) uses the file `local.db`, or `LOCAL_DATABASE_FILE`, and ignores the remote variables. `npm run test:e2e` uses `local-e2e.db`.
+- Migrations are SQL files in `drizzle/`. Change `lib/storage/db/schema.ts`, run `npm run db:generate`, and commit the result.
+- `npm run build` runs `next build`, then `scripts/migrate.mjs` on the database picked above. On Vercel, that is when a production build writes to the production database, and a preview build to the preview database, before the new deployment takes traffic. It writes only when a migration is pending. A local file is also migrated when the app first uses it.
+- Migrations may only add (tables, columns, indexes, triggers, `INSERT`). The script and a unit test refuse `DROP`, `DELETE`, `UPDATE`, `RENAME` and anything else. A change that needs a table rebuild has to be split into additive steps by hand.
+- Every change is conditional on what the board showed, so a stale view, in this or another browser, is refused instead of overwriting a newer change. Boards check for changes every 5 seconds while visible, and on focus.
+
 ## Open decisions
 
 - Issue #19 covers the public-repo decision and the resume wording. The repository is currently public. The issue asks for a check of the history for secrets and personal data, and is still open.
@@ -149,8 +161,9 @@ Resume story, in this order: the problem (agent output was inconsistent), the sy
 ## End-to-end tests
 
 - `npm run test:e2e` builds the app and tests it locally in the installed Chrome. Leave `BASE_URL` unset.
-- To test a deployment, set `VERCEL_AUTOMATION_BYPASS_SECRET` (Vercel: Settings, Deployment Protection, Protection Bypass for Automation) in `.env.local`, then run `BASE_URL=https://buggy-software-factory.vercel.app npm run test:e2e`.
-- `.github/workflows/e2e.yml` starts when Vercel sends a `repository_dispatch` event (`vercel.deployment.success`), or by hand with a deployment URL. It needs the same secret as a GitHub repository secret, the Vercel Git integration, and `repository_dispatch` events turned on in Vercel. It is not a required check.
+- To test a preview deployment, set `VERCEL_AUTOMATION_BYPASS_SECRET` (Vercel: Settings, Deployment Protection, Protection Bypass for Automation) in `.env.local`, then run `BASE_URL=<preview deployment URL> npm run test:e2e`.
+- Never against production: the tests first ask the deployment which database it uses (`/api/database`) and stop unless it is the preview database. On a deployment they use cards with their own names, delete them afterwards, and skip the tests that replace the whole board (restore, reset, import).
+- `.github/workflows/e2e.yml` starts when Vercel sends a `repository_dispatch` event (`vercel.deployment.success`) for a preview deployment, or by hand with a preview deployment URL. It needs the same secret as a GitHub repository secret, the Vercel Git integration, and `repository_dispatch` events turned on in Vercel. It is not a required check.
 
 ## Claude Code plugin
 

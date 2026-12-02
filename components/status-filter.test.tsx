@@ -2,6 +2,9 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BoardLoader } from "@/components/board-loader";
 import { getCardStore } from "@/lib/storage";
+import { withTestCardStore } from "@/test/card-store-harness";
+
+withTestCardStore();
 
 let query = "";
 vi.mock("next/navigation", () => ({
@@ -19,7 +22,7 @@ const columns = () =>
   screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"));
 
 const seed = () =>
-  getCardStore().saveCard({
+  getCardStore().addCard({
     id: "1",
     company: "Acme",
     role: "Engineer",

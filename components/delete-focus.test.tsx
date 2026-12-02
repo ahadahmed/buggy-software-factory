@@ -2,6 +2,9 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BoardLoader } from "@/components/board-loader";
 import { getCardStore } from "@/lib/storage";
+import { withTestCardStore } from "@/test/card-store-harness";
+
+const harness = withTestCardStore();
 
 let query = "";
 vi.mock("next/navigation", () => ({
@@ -11,15 +14,13 @@ vi.mock("next/navigation", () => ({
 afterEach(() => {
   cleanup();
   query = "";
-  vi.restoreAllMocks();
-  window.localStorage.clear();
 });
 
 const card = { role: "Dev", status: "Saved" as const, link: "", notes: "" };
 
 async function renderWith(...companies: string[]) {
   for (const company of companies) {
-    await getCardStore().saveCard({ ...card, id: company, company });
+    await getCardStore().addCard({ ...card, id: company, company });
   }
   render(<BoardLoader />);
   await screen.findByText(companies[0]);
@@ -76,9 +77,7 @@ describe("focus after a delete", () => {
   it("stays in the confirmation when the delete fails", async () => {
     await renderWith("Acme");
     press(deleteButton("Acme"));
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new DOMException("full", "QuotaExceededError");
-    });
+    harness.failWrites();
     const dialog = screen.getByRole("alertdialog");
     press(within(dialog).getByRole("button", { name: "Delete" }));
     await within(dialog).findByRole("alert");

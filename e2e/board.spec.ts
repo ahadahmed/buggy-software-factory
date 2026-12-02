@@ -1,11 +1,49 @@
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { expect, test, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type BrowserContext,
+  type Page,
+} from "@playwright/test";
+import { localSql, resetLocalDatabase } from "./database";
 
-// Every test gets a fresh browser context, so storage starts empty and no real
-// cards are touched.
+// Locally (no BASE_URL) the app runs on its own database file, which every
+// test empties first. On a deployment the database is shared and kept between
+// runs, so tests there only use cards with names of their own, delete them
+// afterwards, and leave out anything that replaces the whole board.
+const remote = Boolean(process.env.BASE_URL);
+const secret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+const bypass = secret
+  ? { "x-vercel-protection-bypass": secret }
+  : ({} as Record<string, string>);
+
+// Never write to production. The deployment says which database it uses;
+// anything but the preview database (or, locally, the local file) stops the run.
+test.beforeAll(async ({ playwright }, testInfo) => {
+  const api: APIRequestContext = await playwright.request.newContext({
+    baseURL: testInfo.project.use.baseURL,
+    extraHTTPHeaders: bypass,
+  });
+  try {
+    const response = await api.get("/api/database", { maxRedirects: 0 });
+    expect(response.status(), "the deployment did not say which database it uses").toBe(200);
+    const { database } = await response.json();
+    expect(database, "refusing to run against this database").toBe(
+      remote ? "preview" : "local",
+    );
+  } finally {
+    await api.dispose();
+  }
+});
 
 const column = (page: Page, name: string) =>
   page.getByRole("region", { name, exact: true });
+
+// A name no other test or run uses.
+let tag: string;
+const named = (base: string) => `${base} ${tag}`;
 
 async function addCard(page: Page, company: string, role: string) {
   await page.getByRole("button", { name: "Add card", exact: true }).click();
@@ -15,36 +53,69 @@ async function addCard(page: Page, company: string, role: string) {
   await expect(page.getByRole("dialog")).toBeHidden();
 }
 
+const loaded = (page: Page) =>
+  expect(page.getByTestId("board")).toHaveAttribute("aria-busy", "false");
+
 let errors: string[];
 
-test.beforeEach(async ({ page, context }) => {
-  // Trade the secret for a cookie with one request to the deployment. Setting
-  // it as a header on the page would also send it to other origins.
-  const secret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
-  if (process.env.BASE_URL && secret) {
-    const response = await context.request.get("/", {
-      headers: {
-        "x-vercel-protection-bypass": secret,
-        "x-vercel-set-bypass-cookie": "true",
-      },
-      maxRedirects: 0,
-    });
-    expect(response.status(), "bypass secret was refused").toBeLessThan(400);
-  }
-
-  errors = [];
+function watch(page: Page) {
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
   });
+}
+
+// Trade the secret for a cookie with one request to the deployment. Setting
+// it as a header on the page would also send it to other origins.
+async function passProtection(context: BrowserContext) {
+  if (!remote) return;
+  const response = await context.request.get("/", {
+    headers: { ...bypass, "x-vercel-set-bypass-cookie": "true" },
+    maxRedirects: 0,
+  });
+  expect(response.status(), "bypass secret was refused").toBeLessThan(400);
+}
+
+// Another browser: its own storage, and the cookie that passes protection.
+async function otherBrowser(page: Page) {
+  const context = await page
+    .context()
+    .browser()!
+    .newContext({
+      baseURL: test.info().project.use.baseURL,
+      storageState: { cookies: await page.context().cookies(), origins: [] },
+    });
+  const other = await context.newPage();
+  watch(other);
+  return { context, other };
+}
+
+test.beforeEach(async ({ page, context }) => {
+  tag = randomUUID().slice(0, 8);
+  if (!remote) await resetLocalDatabase();
+  await passProtection(context);
+  errors = [];
+  watch(page);
   await page.goto("/");
-  // Shown only once the client has read storage.
-  await expect(
-    page.getByRole("button", { name: "Add your first card" }),
-  ).toBeVisible();
+  await loaded(page);
 });
 
-test.afterEach(() => {
+test.afterEach(async ({ page }) => {
+  // Leave the shared database as it was: delete this test's cards.
+  if (remote) {
+    await page.goto("/");
+    await loaded(page);
+    const mine = page.getByRole("button", { name: new RegExp(`^Delete .*${tag}`) });
+    for (let i = 0; i < 20 && (await mine.count()) > 0; i++) {
+      await mine.first().click();
+      await page
+        .getByRole("alertdialog")
+        .getByRole("button", { name: "Delete" })
+        .click();
+      await expect(page.getByRole("alertdialog")).toBeHidden();
+    }
+    await expect(mine).toHaveCount(0);
+  }
   expect(errors).toEqual([]);
 });
 
@@ -59,41 +130,43 @@ test("rejects an invalid card with messages", async ({ page }) => {
 });
 
 test("adds, edits and deletes a card across reloads", async ({ page }) => {
-  await addCard(page, "Acme", "Engineer");
+  const acme = named("Acme");
+  await addCard(page, acme, "Engineer");
   await page.reload();
-  await expect(column(page, "Saved").getByText("Acme")).toBeVisible();
+  await expect(column(page, "Saved").getByText(acme)).toBeVisible();
 
-  await page.getByRole("button", { name: "Edit Acme, Engineer" }).click();
+  await page.getByRole("button", { name: `Edit ${acme}, Engineer` }).click();
   await page.getByLabel("Role").fill("Lead");
   await page.getByRole("button", { name: "Save" }).click();
   await page.reload();
   await expect(column(page, "Saved").getByText("Lead")).toBeVisible();
 
-  await page.getByRole("button", { name: "Delete Acme, Lead" }).click();
+  await page.getByRole("button", { name: `Delete ${acme}, Lead` }).click();
   await page
     .getByRole("alertdialog")
     .getByRole("button", { name: "Delete" })
     .click();
-  await expect(page.getByText("Acme")).toBeHidden();
+  await expect(page.getByText(acme, { exact: true })).toBeHidden();
   await page.reload();
-  await expect(
-    page.getByRole("button", { name: "Add your first card" }),
-  ).toBeVisible();
+  await loaded(page);
+  await expect(page.getByText(acme, { exact: true })).toBeHidden();
 });
 
 test("moves a card with the menu", async ({ page }) => {
-  await addCard(page, "Acme", "Engineer");
-  await page.getByRole("button", { name: "Move Acme, Engineer to" }).click();
+  const acme = named("Acme");
+  await addCard(page, acme, "Engineer");
+  await page.getByRole("button", { name: `Move ${acme}, Engineer to` }).click();
   await page.getByRole("button", { name: "Interview", exact: true }).click();
-  await expect(column(page, "Interview").getByText("Acme")).toBeVisible();
+  await expect(column(page, "Interview").getByText(acme)).toBeVisible();
   await page.reload();
-  await expect(column(page, "Interview").getByText("Acme")).toBeVisible();
+  await expect(column(page, "Interview").getByText(acme)).toBeVisible();
 });
 
 test("moves a card by dragging", async ({ page }) => {
+  const acme = named("Acme");
   await page.setViewportSize({ width: 1600, height: 900 });
-  await addCard(page, "Acme", "Engineer");
-  const handle = page.getByRole("button", { name: "Drag Acme, Engineer" });
+  await addCard(page, acme, "Engineer");
+  const handle = page.getByRole("button", { name: `Drag ${acme}, Engineer` });
   const from = (await handle.boundingBox())!;
   const to = (await column(page, "Offer").boundingBox())!;
 
@@ -102,42 +175,46 @@ test("moves a card by dragging", async ({ page }) => {
   await page.mouse.move(to.x + to.width / 2, to.y + 40, { steps: 10 });
   await page.mouse.up();
 
-  await expect(column(page, "Offer").getByText("Acme")).toBeVisible();
+  await expect(column(page, "Offer").getByText(acme)).toBeVisible();
   await page.reload();
-  await expect(column(page, "Offer").getByText("Acme")).toBeVisible();
+  await expect(column(page, "Offer").getByText(acme)).toBeVisible();
 });
 
 test("filters by status and keeps the filter in the URL", async ({
   page,
 }) => {
-  await addCard(page, "Acme", "Engineer");
+  const acme = named("Acme");
+  await addCard(page, acme, "Engineer");
   await page.getByLabel("Show").selectOption("offer");
   await expect(page).toHaveURL(/\?status=offer$/);
   await expect(column(page, "Saved")).toBeHidden();
-  await expect(page.getByText("Acme")).toBeHidden();
+  await expect(page.getByText(acme, { exact: true })).toBeHidden();
 
   await page.reload();
   await expect(column(page, "Offer")).toBeVisible();
   await expect(column(page, "Saved")).toBeHidden();
 
   await page.goBack();
-  await expect(column(page, "Saved").getByText("Acme")).toBeVisible();
+  await expect(column(page, "Saved").getByText(acme)).toBeVisible();
 });
 
 test("searches by company or role without adding history", async ({
   page,
 }) => {
-  await addCard(page, "Acme", "Engineer");
-  await addCard(page, "Globex", "Designer");
+  const acme = named("Acme");
+  const globex = named("Globex");
+  await addCard(page, acme, "Engineer");
+  await addCard(page, globex, "Designer");
   await page.getByLabel("Show").selectOption("active");
   const entries = await page.evaluate(() => window.history.length);
 
+  // Other cards on a shared board may match too; only these two are checked.
   const search = page.getByRole("searchbox", { name: "Search" });
   await search.pressSequentially("DESIGN");
   await expect(search).toHaveValue("DESIGN");
   await expect(page).toHaveURL(/\?status=active&q=DESIGN$/);
-  await expect(page.getByText("Acme")).toBeHidden();
-  await expect(page.getByText("Globex")).toBeVisible();
+  await expect(page.getByText(acme, { exact: true })).toBeHidden();
+  await expect(page.getByText(globex, { exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.history.length)).toBe(entries);
 
   // Typing in the middle keeps the caret where it was.
@@ -151,34 +228,74 @@ test("searches by company or role without adding history", async ({
   await page.reload();
   await expect(search).toHaveValue("DESIGN");
   await expect(page.getByLabel("Show")).toHaveValue("active");
-  await expect(page.getByText("Acme")).toBeHidden();
+  await expect(page.getByText(globex, { exact: true })).toBeVisible();
+  await expect(page.getByText(acme, { exact: true })).toBeHidden();
 
   await page.goBack();
   await expect(page).toHaveURL("/");
   await expect(search).toHaveValue("");
-  await expect(page.getByText("Acme")).toBeVisible();
+  await expect(page.getByText(acme, { exact: true })).toBeVisible();
 });
+
+// The stats header as label and value pairs, such as { Total: "2" }.
+const readStats = (page: Page) =>
+  page
+    .getByRole("group", { name: "Card statistics" })
+    .locator("dt")
+    .evaluateAll((terms) =>
+      Object.fromEntries(
+        terms.map((term) => [
+          term.textContent ?? "",
+          term.nextElementSibling?.textContent ?? "",
+        ]),
+      ),
+    );
 
 test("summarises all cards in the stats header", async ({ page }) => {
   const stats = page.getByRole("group", { name: "Card statistics" });
-  await expect(stats).toContainText("Total0");
-  await expect(stats).toContainText("Application rateNot available");
+  await expect(stats).toBeVisible();
+  // A shared board may already hold cards, so count from what it shows now.
+  const before = await readStats(page);
+  if (!remote) {
+    expect(before).toMatchObject({
+      Total: "0",
+      "Application rate": "Not available",
+    });
+  }
+  const count = (label: string) => Number(before[label]);
+  const applied =
+    count("Applied") + count("Interview") + count("Offer") + count("Rejected");
 
-  await addCard(page, "Acme", "Engineer");
-  await addCard(page, "Globex", "Designer");
-  await page.getByRole("button", { name: "Move Globex, Designer to" }).click();
+  const acme = named("Acme");
+  const globex = named("Globex");
+  await addCard(page, acme, "Engineer");
+  await addCard(page, globex, "Designer");
+  await page
+    .getByRole("button", { name: `Move ${globex}, Designer to` })
+    .click();
   await page.getByRole("button", { name: "Offer", exact: true }).click();
-  await expect(stats).toContainText("Offer1");
-  await expect(stats).toContainText("Application rate50% (1 of 2)");
+  await expect(column(page, "Offer").getByText(globex)).toBeVisible();
+  const after = {
+    Saved: String(count("Saved") + 1),
+    Offer: String(count("Offer") + 1),
+    Total: String(count("Total") + 2),
+  };
+  await expect.poll(() => readStats(page)).toMatchObject(after);
+  await expect(stats).toContainText(
+    remote
+      ? `(${applied + 1} of ${count("Total") + 2})`
+      : "Application rate50% (1 of 2)",
+  );
 
+  // The filter hides cards from the board, not from the counts.
   await page.getByLabel("Show").selectOption("offer");
   await expect(column(page, "Saved")).toBeHidden();
-  await expect(stats).toContainText("Saved1");
-  await expect(stats).toContainText("Total2");
+  expect(await readStats(page)).toMatchObject(after);
 });
 
 test("exports the cards as a CSV file", async ({ page }) => {
-  await addCard(page, 'Acme, "Inc"', "Engineer");
+  const company = named('Acme, "Inc"');
+  await addCard(page, company, "Engineer");
   // The export holds every card, including ones the filter hides.
   await page.getByLabel("Show").selectOption("offer");
   await expect(column(page, "Saved")).toBeHidden();
@@ -187,66 +304,78 @@ test("exports the cards as a CSV file", async ({ page }) => {
     page.getByRole("button", { name: "Export CSV" }).click(),
   ]);
   expect(download.suggestedFilename()).toBe("job-cards.csv");
-  expect(await readFile(await download.path(), "utf8")).toBe(
-    '﻿Company,Role,Status,Link,Notes,Follow-up date\r\n"Acme, ""Inc""",Engineer,Saved,,,\r\n',
-  );
+  const csv = await readFile(await download.path(), "utf8");
+  const header = "﻿Company,Role,Status,Link,Notes,Follow-up date\r\n";
+  const line = `"${company.replaceAll('"', '""')}",Engineer,Saved,,,\r\n`;
+  if (remote) {
+    expect(csv.startsWith(header)).toBe(true);
+    expect(csv).toContain(line);
+  } else {
+    expect(csv).toBe(header + line);
+  }
 });
 
 test("marks a card overdue after its follow-up date", async ({ page }) => {
+  const acme = named("Acme");
   await page.getByRole("button", { name: "Add card", exact: true }).click();
-  await page.getByLabel("Company").fill("Acme");
+  await page.getByLabel("Company").fill(acme);
   await page.getByLabel("Role").fill("Engineer");
   await page.getByLabel("Follow-up date").fill("2000-01-01");
   await page.getByRole("button", { name: "Save" }).click();
   await page.reload();
-  await expect(page.getByText("Overdue")).toBeVisible();
+  const item = page.getByRole("listitem").filter({ hasText: acme });
+  await expect(item.getByText("Overdue")).toBeVisible();
 
-  await page.getByRole("button", { name: "Move Acme, Engineer to" }).click();
+  await page.getByRole("button", { name: `Move ${acme}, Engineer to` }).click();
   await page.getByRole("button", { name: "Offer", exact: true }).click();
-  await expect(column(page, "Offer").getByText("Acme")).toBeVisible();
-  await expect(page.getByText("Overdue")).toBeHidden();
+  await expect(column(page, "Offer").getByText(acme)).toBeVisible();
+  await expect(item.getByText("Overdue")).toBeHidden();
 });
 
 test("rejects a half-typed follow-up date", async ({ page }) => {
   await page.getByRole("button", { name: "Add card", exact: true }).click();
-  await page.getByLabel("Company").fill("Acme");
+  await page.getByLabel("Company").fill(named("Acme"));
   await page.getByLabel("Role").fill("Engineer");
   await page.getByLabel("Follow-up date").pressSequentially("02");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Enter a valid date")).toBeVisible();
 });
 
-test("follows changes made in another tab", async ({ page, context }) => {
-  await addCard(page, "Acme", "Engineer");
-  const other = await context.newPage();
-  other.on("pageerror", (error) => errors.push(error.message));
+test("follows changes made in another browser", async ({ page }) => {
+  const acme = named("Acme");
+  await addCard(page, acme, "Engineer");
+  const { context, other } = await otherBrowser(page);
   await other.goto("/");
+  await expect(column(other, "Saved").getByText(acme)).toBeVisible();
 
-  await page.getByRole("button", { name: "Edit Acme, Engineer" }).click();
-  await other.getByRole("button", { name: "Move Acme, Engineer to" }).click();
+  // The board checks for changes every few seconds while it is shown.
+  const soon = { timeout: 15_000 };
+  await page.getByRole("button", { name: `Edit ${acme}, Engineer` }).click();
+  await other.getByRole("button", { name: `Move ${acme}, Engineer to` }).click();
   await other.getByRole("button", { name: "Offer", exact: true }).click();
-  await expect(column(page, "Offer").getByText("Acme")).toBeVisible();
+  await expect(column(page, "Offer").getByText(acme)).toBeVisible(soon);
 
+  // The open edit still saves: it changes only the role.
   await page.getByLabel("Role").fill("Lead");
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(column(other, "Offer").getByText("Lead")).toBeVisible();
+  await expect(column(other, "Offer").getByText("Lead")).toBeVisible(soon);
   await expect(
-    page.getByRole("button", { name: "Edit Acme, Lead" }),
+    page.getByRole("button", { name: `Edit ${acme}, Lead` }),
   ).toBeFocused();
 
-  await other.evaluate(() => window.localStorage.clear());
-  await expect(
-    page.getByRole("button", { name: "Add your first card" }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Add card", exact: true }),
-  ).toBeFocused();
+  await other.getByRole("button", { name: `Delete ${acme}, Lead` }).click();
+  await other
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Delete" })
+    .click();
+  await expect(page.getByText(acme, { exact: true })).toBeHidden(soon);
+  await context.close();
 });
 
 for (const width of [375, 1280]) {
   test(`has no horizontal page overflow at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
-    await addCard(page, "Acme", "Engineer");
+    await addCard(page, named("Acme"), "Engineer");
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
     );
@@ -262,57 +391,9 @@ async function chooseBackup(page: Page, name: string, buffer: Buffer) {
   await chooser.setFiles({ name, mimeType: "application/json", buffer });
 }
 
-const stored = (page: Page) =>
-  page.evaluate(() => window.localStorage.getItem("job-tracker:cards"));
-
-test("restores a backup to the same cards in an empty browser", async ({
-  page,
-  browser,
-  context: first,
-}) => {
-  await addCard(page, "Acme", "Engineer");
-  await addCard(page, "Globex", "Designer");
-  await page.getByRole("button", { name: "Move Globex, Designer to" }).click();
-  await page.getByRole("button", { name: "Offer", exact: true }).click();
-  await expect(column(page, "Offer").getByText("Globex")).toBeVisible();
-
-  const [download] = await Promise.all([
-    page.waitForEvent("download"),
-    page.getByRole("button", { name: "Download backup" }).click(),
-  ]);
-  expect(download.suggestedFilename()).toMatch(/^job-cards-backup-.+\.json$/);
-  const backup = await readFile(await download.path());
-
-  // A new context has its own, empty storage. It takes only the cookies, which
-  // let it past a protected deployment.
-  const context = await browser.newContext({
-    storageState: { cookies: await first.cookies(), origins: [] },
-  });
-  const empty = await context.newPage();
-  empty.on("pageerror", (error) => errors.push(error.message));
-  empty.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
-  });
-  await empty.goto("/");
-  await expect(
-    empty.getByRole("button", { name: "Add your first card" }),
-  ).toBeVisible();
-
-  await chooseBackup(empty, "backup.json", backup);
-  const dialog = empty.getByRole("alertdialog", { name: "Restore backup?" });
-  await expect(dialog).toContainText("backup.json has 2 cards.");
-  await dialog.getByRole("button", { name: "Restore" }).click();
-
-  await expect(column(empty, "Saved").getByText("Acme")).toBeVisible();
-  await expect(column(empty, "Offer").getByText("Globex")).toBeVisible();
-  await empty.reload();
-  await expect(column(empty, "Offer").getByText("Globex")).toBeVisible();
-  await context.close();
-});
-
 test("changes nothing when the backup file is invalid", async ({ page }) => {
-  await addCard(page, "Acme", "Engineer");
-  const before = await stored(page);
+  const acme = named("Acme");
+  await addCard(page, acme, "Engineer");
 
   await chooseBackup(page, "broken.json", Buffer.from('{"version":2,"cards":['));
   // Next.js adds an empty route announcer with the alert role, so match text.
@@ -320,37 +401,103 @@ test("changes nothing when the backup file is invalid", async ({ page }) => {
     page.getByRole("alert").filter({ hasText: "Could not restore broken.json." }),
   ).toBeVisible();
   await expect(page.getByRole("alertdialog")).toBeHidden();
-  expect(await stored(page)).toBe(before);
-  await expect(column(page, "Saved").getByText("Acme")).toBeVisible();
+  await page.reload();
+  await expect(column(page, "Saved").getByText(acme)).toBeVisible();
 });
 
-test("downloads unreadable data and starts an empty board", async ({
-  page,
-}) => {
-  await page.evaluate(() =>
-    window.localStorage.setItem("job-tracker:cards", "{not json"),
-  );
-  await page.reload();
-  await expect(
-    page.getByRole("alert").filter({ hasText: "could not be read" }),
-  ).toBeVisible();
+// These replace the whole board or need direct access to the database, so
+// they run only on the local database, never on a shared one.
+test.describe("on the local database only", () => {
+  test.skip(remote, "replaces the whole shared board");
 
-  const [download] = await Promise.all([
-    page.waitForEvent("download"),
-    page.getByRole("button", { name: "Download backup" }).click(),
-  ]);
-  expect(download.suggestedFilename()).toMatch(/^job-cards-raw-.+\.txt$/);
-  expect(await readFile(await download.path(), "utf8")).toBe("{not json");
+  test("restores a backup to the same cards", async ({ page }) => {
+    await addCard(page, "Acme", "Engineer");
+    await addCard(page, "Globex", "Designer");
+    await page.getByRole("button", { name: "Move Globex, Designer to" }).click();
+    await page.getByRole("button", { name: "Offer", exact: true }).click();
+    await expect(column(page, "Offer").getByText("Globex")).toBeVisible();
 
-  await page.getByRole("button", { name: "Start an empty board" }).click();
-  await page
-    .getByRole("alertdialog", { name: "Start an empty board?" })
-    .getByRole("button", { name: "Start over" })
-    .click();
-  await expect(
-    page.getByRole("button", { name: "Add your first card" }),
-  ).toBeVisible();
-  await addCard(page, "Acme", "Engineer");
-  await page.reload();
-  await expect(column(page, "Saved").getByText("Acme")).toBeVisible();
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Download backup" }).click(),
+    ]);
+    expect(download.suggestedFilename()).toMatch(/^job-cards-backup-.+\.json$/);
+    const backup = await readFile(await download.path());
+
+    await resetLocalDatabase();
+    await page.reload();
+    await expect(
+      page.getByRole("button", { name: "Add your first card" }),
+    ).toBeVisible();
+
+    await chooseBackup(page, "backup.json", backup);
+    const dialog = page.getByRole("alertdialog", { name: "Restore backup?" });
+    await expect(dialog).toContainText("backup.json has 2 cards.");
+    await dialog.getByRole("button", { name: "Restore" }).click();
+
+    await expect(column(page, "Saved").getByText("Acme")).toBeVisible();
+    await expect(column(page, "Offer").getByText("Globex")).toBeVisible();
+    await page.reload();
+    await expect(column(page, "Offer").getByText("Globex")).toBeVisible();
+  });
+
+  test("downloads unreadable data and starts an empty board", async ({
+    page,
+  }) => {
+    await addCard(page, "Acme", "Engineer");
+    await localSql("UPDATE meta SET data_version = 'x'");
+    await page.reload();
+    await expect(
+      page.getByRole("alert").filter({ hasText: "could not be read" }),
+    ).toBeVisible();
+
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Download backup" }).click(),
+    ]);
+    expect(download.suggestedFilename()).toMatch(/^job-cards-raw-.+\.txt$/);
+    const raw = JSON.parse(await readFile(await download.path(), "utf8"));
+    expect(raw.cards).toEqual([expect.objectContaining({ company: "Acme" })]);
+
+    await page.getByRole("button", { name: "Start an empty board" }).click();
+    await page
+      .getByRole("alertdialog", { name: "Start an empty board?" })
+      .getByRole("button", { name: "Start over" })
+      .click();
+    await expect(
+      page.getByRole("button", { name: "Add your first card" }),
+    ).toBeVisible();
+    await addCard(page, "Globex", "Engineer");
+    await page.reload();
+    await expect(column(page, "Saved").getByText("Globex")).toBeVisible();
+  });
+
+  test("imports this browser's earlier cards once, and keeps them", async ({
+    page,
+  }) => {
+    const earlier = JSON.stringify({
+      version: 2,
+      cards: [
+        { id: "a", company: "Acme", role: "Engineer", link: "", notes: "", status: "Applied" },
+      ],
+    });
+    await page.evaluate(
+      (text) => window.localStorage.setItem("job-tracker:cards", text),
+      earlier,
+    );
+    await page.reload();
+    await page
+      .getByRole("button", { name: "Import 1 card from this browser" })
+      .click();
+    await expect(column(page, "Applied").getByText("Acme")).toBeVisible();
+
+    await page.reload();
+    await expect(column(page, "Applied").getByText("Acme")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /from this browser$/ }),
+    ).toBeHidden();
+    expect(
+      await page.evaluate(() => window.localStorage.getItem("job-tracker:cards")),
+    ).toBe(earlier);
+  });
 });

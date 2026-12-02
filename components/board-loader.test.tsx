@@ -5,13 +5,13 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { BoardLoader } from "@/components/board-loader";
 import { getCardStore } from "@/lib/storage";
+import { withTestCardStore } from "@/test/card-store-harness";
 
-afterEach(() => {
-  window.localStorage.clear();
-});
+withTestCardStore();
+
 
 const click = (name: string) =>
   fireEvent.click(screen.getByRole("button", { name }));
@@ -20,7 +20,7 @@ const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 const seed = () =>
-  getCardStore().saveCard({
+  getCardStore().addCard({
     id: "1",
     company: "Acme",
     role: "Engineer",

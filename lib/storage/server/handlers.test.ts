@@ -1,0 +1,185 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createTestDatabase, type TestDatabase } from "@/test/test-database";
+import type { Card } from "../types";
+import { cardHandlers, LIMITS } from "./handlers";
+
+const card = (overrides: Partial<Card> = {}): Card => ({
+  id: "1",
+  company: "Acme",
+  role: "Engineer",
+  link: "",
+  notes: "",
+  status: "Saved",
+  ...overrides,
+});
+
+let test: TestDatabase;
+let handlers: ReturnType<typeof cardHandlers>;
+beforeEach(async () => {
+  test = await createTestDatabase();
+  handlers = cardHandlers(async () => test.store);
+});
+afterEach(() => {
+  test.close();
+  vi.restoreAllMocks();
+});
+
+const rows = async () =>
+  (await test.client.execute("SELECT * FROM cards ORDER BY position")).rows;
+const invalid = { ok: false, error: "invalid-input" };
+
+describe("addCard", () => {
+  it("stores a valid card, trimmed as the form trims it", async () => {
+    expect(await handlers.addCard(card({ company: " Acme " }))).toMatchObject({ ok: true });
+    expect(await handlers.readBoard()).toMatchObject({
+      ok: true,
+      value: { cards: [card()] },
+    });
+  });
+
+  it.each([
+    ["not an object", "Acme"],
+    ["no id", { ...card(), id: undefined }],
+    ["an empty company", card({ company: "  " })],
+    ["a bad link", card({ link: "javascript:alert(1)" })],
+    ["a bad date", card({ followUpDate: "2026-02-30x" })],
+    ["an unknown status", { ...card(), status: "Ghosted" }],
+    ["an extra field", { ...card(), admin: true }],
+    ["a number for a field", { ...card(), notes: 5 }],
+    ["a company that is too long", card({ company: "x".repeat(LIMITS.company + 1) })],
+    ["notes that are too long", card({ notes: "x".repeat(LIMITS.notes + 1) })],
+    ["an id that is too long", card({ id: "x".repeat(LIMITS.id + 1) })],
+  ])("refuses %s and stores nothing", async (_, input) => {
+    expect(await handlers.addCard(input)).toEqual(invalid);
+    expect(await rows()).toEqual([]);
+  });
+});
+
+describe("updateCard", () => {
+  beforeEach(async () => {
+    await handlers.addCard(card({ followUpDate: "2026-06-14" }));
+  });
+
+  it("changes the given fields and clears a date with null", async () => {
+    expect(
+      await handlers.updateCard("1", { role: "Lead", followUpDate: null }, card({ followUpDate: "2026-06-14" })),
+    ).toMatchObject({ ok: true });
+    expect((await handlers.readBoard())).toMatchObject({
+      value: { cards: [card({ role: "Lead" })] },
+    });
+  });
+
+  it.each([
+    ["an id that is not text", [1, { role: "x" }, card()]],
+    ["edits that change the status", ["1", { status: "Offer" }, card()]],
+    ["edits that change the id", ["1", { id: "2" }, card()]],
+    ["an empty role", ["1", { role: "" }, card()]],
+    ["a base that is not a card", ["1", { role: "x" }, { id: "1" }]],
+  ])("refuses %s and changes nothing", async (_, args) => {
+    const before = await rows();
+    const [cardId, edits, base] = args as [unknown, unknown, unknown];
+    expect(await handlers.updateCard(cardId, edits, base)).toEqual(invalid);
+    expect(await rows()).toEqual(before);
+  });
+
+  it("reports a change made elsewhere as a code", async () => {
+    expect(await handlers.updateCard("1", { role: "Lead" }, card({ role: "Other" }))).toEqual({
+      ok: false,
+      error: "changed",
+    });
+  });
+});
+
+describe("moveCard and deleteCard", () => {
+  beforeEach(async () => {
+    await handlers.addCard(card());
+  });
+
+  it("refuse a status that does not exist", async () => {
+    expect(await handlers.moveCard("1", "Ghosted", "Saved")).toEqual(invalid);
+    expect(await handlers.moveCard("1", "Offer", "Ghosted")).toEqual(invalid);
+    expect(await handlers.deleteCard("1", "Acme")).toEqual(invalid);
+    expect(await rows()).toHaveLength(1);
+  });
+
+  it("report a missing card as a code", async () => {
+    expect(await handlers.moveCard("2", "Offer", "Saved")).toEqual({
+      ok: false,
+      error: "not-found",
+    });
+  });
+});
+
+describe("restore", () => {
+  const backupOf = (cards: unknown[]) =>
+    JSON.stringify({ app: "job-tracker", version: 2, cards });
+
+  it("plans and applies a valid backup", async () => {
+    const planned = await handlers.planRestore(backupOf([card({ id: "9" })]));
+    if (!planned.ok) throw new Error("not planned");
+    expect(
+      await handlers.applyRestore(planned.value.text, planned.value.snapshot),
+    ).toMatchObject({ ok: true });
+    expect(await rows()).toEqual([expect.objectContaining({ id: "9" })]);
+  });
+
+  it("gives the user's reason for an invalid file", async () => {
+    expect(await handlers.planRestore("{not json")).toEqual({
+      ok: false,
+      error: "invalid-backup",
+      message: expect.stringContaining("not valid JSON"),
+    });
+  });
+
+  it.each([
+    ["too many cards", Array.from({ length: LIMITS.cards + 1 }, (_, i) => card({ id: String(i) }))],
+    ["a field that is too long", [card({ notes: "x".repeat(LIMITS.notes + 1) })]],
+  ])("refuses a file with %s, and changes nothing", async (_, cards) => {
+    await handlers.addCard(card({ id: "kept" }));
+    const before = await rows();
+    expect(await handlers.planRestore(backupOf(cards))).toMatchObject({
+      ok: false,
+      error: "invalid-backup",
+    });
+    expect(await handlers.applyRestore(backupOf(cards), "x")).toMatchObject({
+      ok: false,
+      error: "invalid-backup",
+    });
+    expect(await rows()).toEqual(before);
+  });
+
+  it("refuses input that is not text", async () => {
+    expect(await handlers.planRestore({ cards: [] })).toEqual(invalid);
+    expect(await handlers.applyRestore(backupOf([]), 5)).toEqual(invalid);
+  });
+});
+
+describe("importCards", () => {
+  it("copies valid cards", async () => {
+    expect(await handlers.importCards([card(), card({ id: "2" })])).toMatchObject({ ok: true });
+    expect(await rows()).toHaveLength(2);
+  });
+
+  it.each([
+    ["not a list", card()],
+    ["two cards with one id", [card(), card()]],
+    ["an invalid card", [{ id: "1" }]],
+  ])("refuses %s", async (_, cards) => {
+    expect(await handlers.importCards(cards)).toEqual(invalid);
+    expect(await rows()).toEqual([]);
+  });
+});
+
+describe("unexpected failures", () => {
+  it("are logged on the server and reach the client as a code only", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const failing = cardHandlers(async () => {
+      throw new Error("secret detail");
+    });
+    const result = await failing.readBoard();
+    expect(result).toEqual({ ok: false, error: "failed" });
+    expect(JSON.stringify(result)).not.toContain("secret");
+    expect(log).toHaveBeenCalled();
+  });
+});
