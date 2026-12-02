@@ -18,6 +18,7 @@ permissions:
 jobs:
   e2e:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
         with:
@@ -27,7 +28,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      # No --with-deps: its apt downloads can stall for minutes, and the runner
+      # image already has Chromium's libraries (#77). If Chromium reports missing
+      # host dependencies, a newer image has dropped one.
+      - run: npx playwright install chromium
       - run: npm run test:e2e
         env:
           BASE_URL: ${{ github.event.client_payload.url || inputs.url }}

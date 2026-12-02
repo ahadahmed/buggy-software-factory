@@ -28,14 +28,14 @@ Last updated: 2026-12-02, at `master` 0da9287 (PR #75). Read this first, then `A
 - #20: backlog. Each item gets its own issue before work starts.
 - #57: record of reviewer results. Its card is in Todo.
 - #76: JSON backup and restore, split from #20. Also the way to recover unreadable data.
-- #77: end-to-end runs can take 6 minutes or more when package downloads stall in `playwright install --with-deps`. The fix options in the issue are untried.
+- #77: end-to-end runs stalled for minutes when package downloads were slow in `playwright install --with-deps`. The fix (no `--with-deps`, 10 minute job timeout) closes with its own PR.
 
 Run `gh issue list` for anything newer.
 
 ## CI, tests and guards
 - `.github/workflows/ci.yml` runs on pull requests and pushes to `master`. Its job `checks` runs lint, type check, tests and build.
 - Ruleset `protect-master`: pull request required (0 approvals), `checks` required, no force push or deletion, no bypass actors.
-- `.github/workflows/e2e.yml` starts from Vercel `repository_dispatch` events (`vercel.deployment.success`), or by hand with a URL. It uses the `VERCEL_AUTOMATION_BYPASS_SECRET` repository secret. It is not a required check and sets no timeout.
+- `.github/workflows/e2e.yml` starts from Vercel `repository_dispatch` events (`vercel.deployment.success`), or by hand with a URL. It uses the `VERCEL_AUTOMATION_BYPASS_SECRET` repository secret. It is not a required check. Its job times out after 10 minutes. It installs Chromium without `--with-deps`, so it relies on the libraries on the runner image (#77).
 - The test hook runs `npm test` in the checkout or worktree that holds the edited file.
 - Reviewer Bash guard (`reviewer-bash-guard.mjs`, in `.claude/hooks/` and the plugin): the reviewer may run only one `git status`, `git diff` or `git log` per call. Seen refusing live in a headless run; untrusted folders and a marketplace install were not tried.
 - The reviewer instructions changed in #48 and **have not been replayed** on the #5 and #16 changes. A changed agent definition loads in a new session. Criteria: [reviewer-evaluation.md](reviewer-evaluation.md).
@@ -54,6 +54,7 @@ Run `gh issue list` for anything newer.
 - **Never commit secrets.** Keep `.env*.local` and `local.db` out of git.
 
 ## Not verified or still open
+- The #77 change to `e2e.yml`: Chromium has not been launched on a runner without `--with-deps`.
 - The `feature-workflow` skill triggering on differently worded requests: no recorded test.
 - The `next-devtools` MCP server has not been started at the pinned 0.4.2.
 - `next-dev-loop` needs `agent-browser`, which is not installed. The feature-workflow skill uses the browser tests instead.
