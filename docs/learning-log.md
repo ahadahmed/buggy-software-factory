@@ -4,6 +4,7 @@
 
 | Issue | Time spent | Iterations until tests pass | Reviewer findings (real / false) | Manual fixes |
 |---|---|---|---|---|
+| #60 | not measured | all passed first time | 0 | 0 |
 | #55 | not measured | all passed | not run (small deletions, checked by hand: 1 problem found) | 0 |
 | #47 | not measured | all passed after review fix | 1 real / 0 false (self-graded) | 0 |
 | #46 | not measured | 1 unexplained failure of 2 tests in one run before review; all passed after | 4 real / 0 false (self-graded) | 0 |
@@ -219,6 +220,10 @@ One entry per feature, five lines.
 ### #55 Small cleanups
 - Asked for: issue #55 (from the audit).
 - Claude did: Removed the unused mono font, CardStore.getCard and the setup smoke test.
+
+### #60 Refresh the overdue date when the tab is shown
+- Asked for: issue #60 (from the audit).
+- Claude did: The Overdue badge updates when a tab becomes visible again.
 
 ## Session record up to 2026-12-02
 
