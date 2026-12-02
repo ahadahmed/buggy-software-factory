@@ -8,7 +8,7 @@ Written 2026-12-02. Order follows the priority and effort table the user set. Ba
 | 2 | #45 storage errors not shown | Urgent / Medium | **Done** (PR #63). #43 can reuse the error message |
 | 3 | #43 unreadable data overwritten | Urgent / Medium | **Done**. No in-app way to recover unreadable data |
 | 4 | #51 CI on pull requests | High / Low | User decided 2026-12-02: require the checks on `master` |
-| 5 | #49 focus after delete | High / Low | |
+| 5 | #49 focus after delete | High / Low | **Done** |
 | 6 | #52 pin next-devtools | High / Low | **Done**: pinned to 0.4.2. The server was not started at that version |
 | 7 | #47 stale view overwrites | High / Medium | |
 | 8 | #46 reviewer tool limit | High / Medium | User decided 2026-12-02: restrict Bash with a hook, and test it. Settles #48 and #59 |
