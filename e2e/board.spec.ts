@@ -124,6 +124,41 @@ test("filters by status and keeps the filter in the URL", async ({
   await expect(column(page, "Saved").getByText("Acme")).toBeVisible();
 });
 
+test("searches by company or role without adding history", async ({
+  page,
+}) => {
+  await addCard(page, "Acme", "Engineer");
+  await addCard(page, "Globex", "Designer");
+  await page.getByLabel("Show").selectOption("active");
+  const entries = await page.evaluate(() => window.history.length);
+
+  const search = page.getByRole("searchbox", { name: "Search" });
+  await search.pressSequentially("DESIGN");
+  await expect(search).toHaveValue("DESIGN");
+  await expect(page).toHaveURL(/\?status=active&q=DESIGN$/);
+  await expect(page.getByText("Acme")).toBeHidden();
+  await expect(page.getByText("Globex")).toBeVisible();
+  expect(await page.evaluate(() => window.history.length)).toBe(entries);
+
+  // Typing in the middle keeps the caret where it was.
+  await search.press("ArrowLeft");
+  await search.press("ArrowLeft");
+  await search.pressSequentially("xy");
+  await expect(search).toHaveValue("DESIxyGN");
+  await search.press("Backspace");
+  await search.press("Backspace");
+
+  await page.reload();
+  await expect(search).toHaveValue("DESIGN");
+  await expect(page.getByLabel("Show")).toHaveValue("active");
+  await expect(page.getByText("Acme")).toBeHidden();
+
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+  await expect(search).toHaveValue("");
+  await expect(page.getByText("Acme")).toBeVisible();
+});
+
 test("summarises all cards in the stats header", async ({ page }) => {
   const stats = page.getByRole("group", { name: "Card statistics" });
   await expect(stats).toContainText("Total0");

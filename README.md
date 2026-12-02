@@ -18,7 +18,7 @@ Non-goals: login, multi-user support, email integration. Anything that does not 
 - A kanban board with five columns: Saved, Applied, Interview, Offer, Rejected.
 - A card holds company, role, posting link, notes and an optional follow-up date. Cards can be added, edited, deleted and moved between columns by drag and drop or a menu.
 - Data starts in browser `localStorage` behind one async storage module. A later step moves it to a hosted SQLite database (Turso with Drizzle ORM), called from Next.js server actions only.
-- Features added through the workflow: status filter, CSV export, follow-up date with an overdue badge, JSON backup and restore, a stats header.
+- Features added through the workflow: status filter, CSV export, follow-up date with an overdue badge, JSON backup and restore, a stats header, search by company or role.
 
 ## Stack
 

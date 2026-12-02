@@ -11,6 +11,9 @@ import {
 } from "react";
 import { Board } from "@/components/board";
 import { StatusFilterSelect } from "@/components/status-filter";
+import { SearchInput } from "@/components/search-input";
+import { hiddenNotice } from "@/lib/hidden-notice";
+import { searchCards, searchTerm } from "@/lib/search-cards";
 import { filterCards, parseFilter, visibleStatuses } from "@/lib/filter-cards";
 import { CardForm } from "@/components/card-form";
 import { DeleteConfirm } from "@/components/delete-confirm";
@@ -78,17 +81,21 @@ export function BoardLoader() {
   const alert = useRef<HTMLParagraphElement>(null);
   const filterSelect = useRef<HTMLSelectElement>(null);
   // Null outside a Next.js router, as in most component tests.
-  const filter = parseFilter(useSearchParams()?.get("status"));
+  const params = useSearchParams();
+  const filter = parseFilter(params?.get("status"));
+  const query = params?.get("q") ?? "";
+  const term = searchTerm(query);
   const statuses = visibleStatuses(filter);
   // Empty on the server, which does not know the user's day.
   const today = useSyncExternalStore(onTabShown, currentDay, () => "");
-  // Says where a new card went when the filter hides it.
+  // Says why a saved card is not shown when the filter or search hides it.
   const [notice, setNotice] = useState("");
-  // A filter change remounts columns. Forget the last move and the notice, so
-  // a remounted card does not pull focus away from the filter.
-  const [shownFilter, setShownFilter] = useState(filter);
-  if (filter !== shownFilter) {
-    setShownFilter(filter);
+  // A filter or search change remounts cards. Forget the last move and the
+  // notice, so a remounted card does not pull focus away from the control.
+  const view = JSON.stringify([filter, term]);
+  const [shownView, setShownView] = useState(view);
+  if (view !== shownView) {
+    setShownView(view);
     setMovedId(undefined);
     setNotice("");
     setActionError("");
@@ -198,11 +205,12 @@ export function BoardLoader() {
     );
     if (!saved) return;
     await refresh();
-    setNotice(
-      dialog?.type === "create" && !statuses.includes(card.status)
-        ? `${card.company} was added to ${card.status}, which this filter hides.`
-        : "",
-    );
+    // An edit saves only the changed fields. The rest, such as the status, are
+    // as the board last read them.
+    const result = edits
+      ? { ...(cards?.find((c) => c.id === card.id) ?? card), ...edits }
+      : card;
+    setNotice(hiddenNotice(result, statuses, term, !!edits));
     close();
   }
 
@@ -242,6 +250,7 @@ export function BoardLoader() {
           Add card
         </button>
         <StatusFilterSelect ref={filterSelect} value={filter} />
+        <SearchInput value={query} />
         <ExportButton cards={loadError ? [] : (cards ?? [])} />
         <BackupControls
           canReset={unreadable}
@@ -293,7 +302,7 @@ export function BoardLoader() {
       <StatsHeader cards={cards} failed={!!loadError} skipped={skipped} />
       {!loadError && (
         <Board
-          cards={filterCards(cards ?? [], filter)}
+          cards={searchCards(filterCards(cards ?? [], filter), term)}
           statuses={statuses}
           loading={!cards}
           onMove={moveCard}
