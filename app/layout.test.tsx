@@ -4,7 +4,6 @@ import { metadata } from "./layout";
 // next/font only works under the Next.js compiler.
 vi.mock("next/font/google", () => ({
   Geist: () => ({ variable: "" }),
-  Geist_Mono: () => ({ variable: "" }),
 }));
 
 describe("page metadata", () => {

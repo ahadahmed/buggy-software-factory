@@ -139,10 +139,6 @@ export class LocalStorageCardStore implements CardStore {
     return cards.length - readable(cards).length;
   }
 
-  async getCard(id: string): Promise<Card | undefined> {
-    return (await this.listCards()).find((card) => card.id === id);
-  }
-
   async saveCard(card: Card): Promise<void> {
     const data = this.read();
     const index = data.cards.findIndex((c) => isCard(c) && c.id === card.id);

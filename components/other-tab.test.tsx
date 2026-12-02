@@ -88,7 +88,7 @@ describe("saving an out-of-date edit", () => {
       await closed();
 
       expect(within(column("Offer")).getByText("Lead")).toBeInTheDocument();
-      expect((await getCardStore().getCard("Acme"))?.status).toBe("Offer");
+      expect(((await getCardStore().listCards()).find((c) => c.id === "Acme"))?.status).toBe("Offer");
       expect(button("Edit Acme, Lead")).toHaveFocus();
     },
   );
@@ -100,7 +100,7 @@ describe("saving an out-of-date edit", () => {
     type("Role", "Lead");
     press(button("Save"));
     await closed();
-    expect(await getCardStore().getCard("Acme")).toMatchObject({
+    expect((await getCardStore().listCards()).find((c) => c.id === "Acme")).toMatchObject({
       role: "Lead",
       notes: "from the other",
     });

@@ -40,6 +40,6 @@ describe("drag and drop", () => {
 
     const offer = screen.getByRole("region", { name: "Offer" });
     expect(await within(offer).findByText("Acme")).toBeInTheDocument();
-    expect((await getCardStore().getCard("1"))?.status).toBe("Offer");
+    expect(((await getCardStore().listCards()).find((c) => c.id === "1"))?.status).toBe("Offer");
   });
 });

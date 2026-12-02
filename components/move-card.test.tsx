@@ -53,7 +53,7 @@ describe("Move to menu", () => {
       .getAllByRole("button")
       .map((o) => o.textContent);
     expect(options).toEqual(["Applied", "Interview", "Offer", "Rejected"]);
-    expect((await getCardStore().getCard("1"))?.status).toBe("Saved");
+    expect(((await getCardStore().listCards()).find((c) => c.id === "1"))?.status).toBe("Saved");
   });
 
   it("closes on Escape and returns focus to the toggle", async () => {

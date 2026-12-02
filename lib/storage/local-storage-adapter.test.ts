@@ -43,16 +43,16 @@ describe("LocalStorageCardStore", () => {
     expect(cards[0].company).toBe("Globex");
   });
 
-  it("gets a card by id, or undefined when missing", async () => {
+  it("finds a card by id, or none when missing", async () => {
     await store.saveCard(card());
-    expect(await store.getCard("1")).toEqual(card());
-    expect(await store.getCard("missing")).toBeUndefined();
+    expect((await store.listCards()).find((c) => c.id === "1")).toEqual(card());
+    expect((await store.listCards()).find((c) => c.id === "missing")).toBeUndefined();
   });
 
   it("moves a card to another status", async () => {
     await store.saveCard(card());
     await store.moveCard("1", "Interview");
-    expect((await store.getCard("1"))?.status).toBe("Interview");
+    expect(((await store.listCards()).find((c) => c.id === "1"))?.status).toBe("Interview");
   });
 
   it("throws when moving a card that does not exist", async () => {
@@ -97,7 +97,7 @@ describe("LocalStorageCardStore", () => {
 
   it("keeps a follow-up date", async () => {
     await store.saveCard(card({ followUpDate: "2026-06-14" }));
-    expect((await store.getCard("1"))?.followUpDate).toBe("2026-06-14");
+    expect(((await store.listCards()).find((c) => c.id === "1"))?.followUpDate).toBe("2026-06-14");
   });
 
   it.each([
@@ -117,7 +117,6 @@ describe("LocalStorageCardStore", () => {
     window.localStorage.setItem(STORAGE_KEY, text);
     for (const call of [
       () => store.listCards(),
-      () => store.getCard("1"),
       () => store.countUnreadableCards(),
       () => store.saveCard(card()),
       () => store.moveCard("1", "Offer"),
@@ -165,7 +164,7 @@ describe("LocalStorageCardStore", () => {
       JSON.stringify({ version: 2, cards: [extra] }),
     );
     await store.moveCard("1", "Offer");
-    expect(await store.getCard("1")).toEqual({ ...extra, status: "Offer" });
+    expect((await store.listCards()).find((c) => c.id === "1")).toEqual({ ...extra, status: "Offer" });
   });
 
   it.each([0, 1, 2])("loads version %i data", async (version) => {
@@ -231,13 +230,13 @@ describe("updateCard", () => {
       JSON.stringify({ version: CURRENT_VERSION, cards: [stored] }),
     );
     await store().updateCard("1", { role: "Lead" });
-    expect(await store().getCard("1")).toEqual({ ...stored, role: "Lead" });
+    expect((await store().listCards()).find((c) => c.id === "1")).toEqual({ ...stored, role: "Lead" });
   });
 
   it("removes a follow-up date that was cleared", async () => {
     await store().saveCard(card({ followUpDate: "2026-06-14" }));
     await store().updateCard("1", { followUpDate: undefined });
-    expect(await store().getCard("1")).toEqual(card());
+    expect((await store().listCards()).find((c) => c.id === "1")).toEqual(card());
   });
 
   it("does not create a card that is gone", async () => {
