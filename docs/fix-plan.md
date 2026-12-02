@@ -15,7 +15,7 @@ Written 2026-12-02. Order follows the priority and effort table the user set. Ba
 | 9 | #48 reviewer instructions | Medium / Low | Then replay in a new session (see criteria) |
 | 10 | #59 plugin wording | Medium / Low | Wording depends on #46 |
 | 11 | #56 runtime check tool | Medium / Low | **Done**: step 6 uses the browser tests |
-| 12 | #50 tests after deployment | Medium / Medium | Check the workflow's event types against Vercel's docs. Vercel settings are the user's |
+| 12 | #50 tests after deployment | Medium / Medium | **Done**: fixed by turning on `repository_dispatch` events in Vercel (user). No code change |
 | 13 | #53 page title | Low / Low | **Done** |
 | 14 | #60 stale overdue badge | Low / Low | |
 | 15 | #55 cleanups | Low / Low | Keep `getCard` if #47 or #17 uses it |
