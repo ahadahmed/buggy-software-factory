@@ -113,7 +113,7 @@ Once the app is scaffolded (step 01), do step 04 straight away so the agent can 
   "mcpServers": {
     "next-devtools": {
       "command": "npx",
-      "args": ["-y", "next-devtools-mcp@latest"]
+      "args": ["-y", "next-devtools-mcp@0.4.2"]
     }
   }
 }
