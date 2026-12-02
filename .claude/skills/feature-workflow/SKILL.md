@@ -36,7 +36,7 @@ Follow these steps in order. Do not skip one because it looks small.
 
 - Run `npm test` until it passes.
 - Run `npm run lint`.
-- Check the running app: run `npm run test:e2e` with `BASE_URL` unset. It builds the app, serves it locally and fails on page or console errors. It covers only the flows in `e2e/`, so add a test there when the change affects what the user sees or does.
+- Check the running app: run `npm run test:e2e` with `BASE_URL` unset. It builds the app, serves it locally and fails on page or console errors. It covers only the flows in `e2e/`, so add it to `e2e/board.spec.ts`, where the error checks are when the change affects what the user sees or does.
 - Run `npm run build` before finishing.
 
 ## 7. Report
