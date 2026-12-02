@@ -4,6 +4,7 @@
 
 | Issue | Time spent | Iterations until tests pass | Reviewer findings (real / false) | Manual fixes |
 |---|---|---|---|---|
+| #56 | not measured | all passed | 1 real / 0 false (wording) | 0 |
 | #53 | not measured | all passed first time | 0 | 0 |
 | #52 | not measured | all passed; no review changes to code | 1 real / 0 false (README) | 0 |
 | #45 | not measured | 1 (122 unit and 10 browser tests passed after first implementation; 126 after the review fixes) | 5 real / 0 false (self-graded; one left to #43) | 0 |
@@ -184,6 +185,10 @@ One entry per feature, five lines.
 ### #53 Set the page title and description
 - Asked for: issue #53 (from the audit).
 - Claude did: Set the page title and description, with a test.
+
+### #56 Check the running app with the browser tests
+- Asked for: issue #56 (from the audit).
+- Claude did: Step 6 of the feature-workflow skill now runs the browser tests.
 
 ## Session record up to 2026-12-02
 
