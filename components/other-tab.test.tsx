@@ -259,3 +259,16 @@ describe("a change in another tab", () => {
     expect(screen.getByRole("alertdialog")).toHaveTextContent("Acme, Lead");
   });
 });
+
+describe("repeated failed refreshes", () => {
+  it("do not move focus on a later, unrelated render", async () => {
+    await renderWith("Acme");
+    press(button("Edit Acme, Dev"));
+    screen.getByLabelText("Company").focus();
+    await elsewhere(store("{broken"));
+    await elsewhere(store("{still broken"));
+    press(button("Save"));
+    await screen.findByText(/Nothing was changed/, { selector: "form p" });
+    expect(button("Save")).toHaveFocus();
+  });
+});

@@ -82,6 +82,10 @@ export function BoardLoader() {
   // What had focus before a change from elsewhere was rendered.
   const focused = useRef<HTMLElement>(null);
 
+  // Bumped by each change from elsewhere, so that it always renders and the
+  // focus noted above is used then, not at some later render.
+  const [, setExternalChanges] = useState(0);
+
   // Reads the cards again. A successful read also ends an earlier failure.
   const refresh = useCallback(async (external = false) => {
     const read = ++latestRead.current;
@@ -93,6 +97,7 @@ export function BoardLoader() {
         focused.current = document.activeElement as HTMLElement | null;
         // A card moved here earlier must not take focus if it mounts again.
         setMovedId(undefined);
+        setExternalChanges((count) => count + 1);
       }
       setCards(next);
       setSkipped(invalid);
@@ -101,6 +106,7 @@ export function BoardLoader() {
       if (read !== latestRead.current) return;
       if (external) {
         focused.current = document.activeElement as HTMLElement | null;
+        setExternalChanges((count) => count + 1);
       }
       setLoadError(describe(error, LOAD_FAILED));
     }
