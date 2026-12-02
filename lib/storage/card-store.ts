@@ -5,6 +5,8 @@ import type { Card, Status } from "./types";
 // without changing callers.
 export interface CardStore {
   listCards(): Promise<Card[]>;
+  // Stored entries that are not valid cards. They are kept, but never listed.
+  countUnreadableCards(): Promise<number>;
   getCard(id: string): Promise<Card | undefined>;
   // Inserts the card, or replaces the existing card with the same id.
   saveCard(card: Card): Promise<void>;

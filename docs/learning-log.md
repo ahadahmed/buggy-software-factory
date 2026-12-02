@@ -4,6 +4,7 @@
 
 | Issue | Time spent | Iterations until tests pass | Reviewer findings (real / false) | Manual fixes |
 |---|---|---|---|---|
+| #43 | not measured | all passed after review fixes | 2 real / 0 false (plus a docs note) | 0 |
 | #56 | not measured | all passed | 1 real / 0 false (wording) | 0 |
 | #53 | not measured | all passed first time | 0 | 0 |
 | #52 | not measured | all passed; no review changes to code | 1 real / 0 false (README) | 0 |
@@ -189,6 +190,10 @@ One entry per feature, five lines.
 ### #56 Check the running app with the browser tests
 - Asked for: issue #56 (from the audit).
 - Claude did: Step 6 of the feature-workflow skill now runs the browser tests.
+
+### #43 Never overwrite unreadable stored data
+- Asked for: issue #43 (from the audit).
+- Claude did: Unreadable stored data is never overwritten; invalid and duplicate-id entries are kept in storage and counted on screen.
 
 ## Session record up to 2026-12-02
 

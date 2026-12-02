@@ -12,6 +12,7 @@ import { toIsoDate } from "@/lib/overdue";
 import {
   getCardStore,
   NewerDataError,
+  UnreadableDataError,
   type Card,
   type Status,
 } from "@/lib/storage";
@@ -23,6 +24,9 @@ type OpenDialog =
 
 // What to tell the user about a failed storage call.
 function describe(error: unknown, fallback: string): string {
+  if (error instanceof UnreadableDataError) {
+    return "Your saved cards could not be read. Nothing was changed. They are still in this browser's storage, so do not clear this site's data.";
+  }
   return error instanceof NewerDataError
     ? "Your saved cards were written by a newer version of this app. Reload the page."
     : fallback;
@@ -36,6 +40,8 @@ const LOAD_FAILED =
 export function BoardLoader() {
   // undefined until storage has been read.
   const [cards, setCards] = useState<Card[]>();
+  // Stored entries left off the board because they are not valid cards.
+  const [skipped, setSkipped] = useState(0);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const [movedId, setMovedId] = useState<string>();
   // A failed load replaces the board. A failed change is shown where it was made.
@@ -64,7 +70,11 @@ export function BoardLoader() {
     async function load() {
       try {
         const loaded = await getCardStore().listCards();
-        if (active) setCards(loaded);
+        const invalid = await getCardStore().countUnreadableCards();
+        if (active) {
+          setCards(loaded);
+          setSkipped(invalid);
+        }
       } catch (error) {
         if (active) setLoadError(describe(error, LOAD_FAILED));
       }
@@ -103,6 +113,7 @@ export function BoardLoader() {
   async function reload() {
     try {
       setCards(await getCardStore().listCards());
+      setSkipped(await getCardStore().countUnreadableCards());
     } catch (error) {
       setLoadError(describe(error, LOAD_FAILED));
     }
@@ -169,6 +180,14 @@ export function BoardLoader() {
         className="text-sm text-zinc-600 not-empty:mb-4 dark:text-zinc-400"
       >
         {notice}
+      </p>
+      <p
+        role="status"
+        aria-label="Storage warning"
+        className="text-sm text-red-600 not-empty:mb-4 dark:text-red-400"
+      >
+        {!loadError && skipped > 0 &&
+          `Saved cards that could not be read: ${skipped}. They are not shown or exported, but are still in this browser's storage.`}
       </p>
       {(loadError || (actionError && !dialog)) && (
         <p

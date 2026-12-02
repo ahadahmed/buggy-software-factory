@@ -23,5 +23,6 @@ export type Card = {
 // Shape of the data stored in localStorage at the current schema version.
 export type StoredData = {
   version: number;
-  cards: Card[];
+  // Entries are checked when read: some may not be a valid Card.
+  cards: unknown[];
 };
