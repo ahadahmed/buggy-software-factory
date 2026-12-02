@@ -9,6 +9,10 @@
 | #7 | not measured | 1 test failure before passing (version-0 migration returned a value for a string input) | not run | 1 (migration guard) |
 | #10 | not measured | not applicable | 1 real / 0 false (on a planted flaw only) | 0 |
 | #11 | not measured | 1 (hook checked with a deliberately broken test) | not applicable | 0 |
+| #1 | not measured | 1 (lint and build passed first time) | not run | 1 (package name renamed from app-tmp) |
+| #3 | not measured | 1 (tests, lint and build passed first time) | not run | 0 |
+| #9 | not measured | 1 (tests, lint and build passed first time) | not run | 0 |
+| #21 | not measured | 1 (tests, lint and build passed first time) | not run | 0 |
 
 ## Entries
 
@@ -48,6 +52,34 @@ One entry per feature, five lines.
 - I had to correct: nothing noted
 - Changed in the workflow because of it: nothing yet
 - Would do differently: not recorded
+
+### #1 Scaffold
+- Asked for: the Next.js app, deployed on Vercel.
+- Claude did: created the app in a worktree, moved it into the repo root, added local.db to .gitignore, and opened PR #22.
+- I had to correct: the Vercel import and preview check were left to the user. The package name said app-tmp.
+- Changed in the workflow because of it: merge flow and worktree cleanup added to AGENTS.md (#3). Cleanup of #1 and #2 done only when asked.
+- Would do differently: remove worktrees and move the board card as part of the same step.
+
+### #3 CLAUDE.md and repo conventions
+- Asked for: CLAUDE.md with the repo conventions, plus the merge and worktree rules.
+- Claude did: a Haiku subagent wrote the Repo conventions section in AGENTS.md and CLAUDE.md. Claude checked that no managed lines were removed, ran checks, opened PR #25, and merged it.
+- I had to correct: nothing noted.
+- Changed in the workflow because of it: merge flow, worktree rule, and board rule still pending in AGENTS.md.
+- Would do differently: add the board rule and temp-file rule in the same PR.
+
+### #9 feature-workflow skill
+- Asked for: a skill that plans, writes tests first, implements, and verifies.
+- Claude did: wrote .claude/skills/feature-workflow/SKILL.md, checked the frontmatter, ran checks, opened PR #29, and merged it.
+- I had to correct: triggering on three feature requests was not tested. It needs a fresh session.
+- Changed in the workflow because of it: nothing yet.
+- Would do differently: test triggering before merging.
+
+### #21 MCP server and next-dev-loop
+- Asked for: the Next.js MCP server and the bundled-docs setup.
+- Claude did: added .mcp.json, installed next-dev-loop into .agents/ with a symlink in .claude/skills/, and opened PR #26, which was merged.
+- I had to correct: the fresh-session check and agent-browser are not done.
+- Changed in the workflow because of it: nothing yet.
+- Would do differently: read the skill before installing it.
 
 ### #<issue> <title>
 - Asked for:
