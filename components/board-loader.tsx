@@ -7,6 +7,7 @@ import { StatusFilterSelect } from "@/components/status-filter";
 import { filterCards, parseFilter, visibleStatuses } from "@/lib/filter-cards";
 import { CardForm } from "@/components/card-form";
 import { DeleteConfirm } from "@/components/delete-confirm";
+import { ExportButton } from "@/components/export-button";
 import { getCardStore, type Card, type Status } from "@/lib/storage";
 
 type OpenDialog =
@@ -91,6 +92,7 @@ export function BoardLoader() {
           Add card
         </button>
         <StatusFilterSelect ref={filterSelect} value={filter} />
+        <ExportButton cards={cards ?? []} />
       </div>
       <p
         role="status"

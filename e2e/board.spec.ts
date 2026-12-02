@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 
 // Every test gets a fresh browser context, so storage starts empty and no real
@@ -121,6 +122,21 @@ test("filters by status and keeps the filter in the URL", async ({
 
   await page.goBack();
   await expect(column(page, "Saved").getByText("Acme")).toBeVisible();
+});
+
+test("exports the cards as a CSV file", async ({ page }) => {
+  await addCard(page, 'Acme, "Inc"', "Engineer");
+  // The export holds every card, including ones the filter hides.
+  await page.getByLabel("Show").selectOption("offer");
+  await expect(column(page, "Saved")).toBeHidden();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Export CSV" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("job-cards.csv");
+  expect(await readFile(await download.path(), "utf8")).toBe(
+    '﻿Company,Role,Status,Link,Notes\r\n"Acme, ""Inc""",Engineer,Saved,,\r\n',
+  );
 });
 
 for (const width of [375, 1280]) {
