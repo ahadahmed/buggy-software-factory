@@ -4,6 +4,7 @@
 
 | Issue | Time spent | Iterations until tests pass | Reviewer findings (real / false) | Manual fixes |
 |---|---|---|---|---|
+| #44 | not measured | 1 (109 tests passed after first implementation; 117 after the review fixes) | 5 real / 0 false (self-graded) | 0 |
 | #12 | not measured | 1 (94 tests passed after first implementation; 98 after the review fixes) | 7 real / 0 false (6 fixed, 1 partly: #59) | 0 |
 | #16 | not measured | 2 (one existing schema test needed the new field; then 89 passed; 90 after the review fix) | 1 real / 0 false (plus 2 minor notes) | 0 |
 | #15 | not measured | 1 (79 unit tests and 8 end-to-end tests passed after first implementation) | 1 real / 0 false | 0 |
@@ -158,6 +159,13 @@ One entry per feature, five lines.
 - I had to correct: an earlier claim that the plugin wording was fixed was false.
 - Changed in the workflow because of it: nothing yet; planned in #46 and #48.
 - Would do differently: prove each reviewer fix with a test or search before logging it.
+
+### #44 Test hook in worktrees
+- Asked for: the hook must test the checkout that holds the edited file.
+- Claude did: rewrote both hook copies to be identical, added tests with real git worktrees, and ran the hook against a broken test in a worktree.
+- I had to correct: nothing from the user. The reviewer, asked about failure cases, found older git, broken package.json, nested repositories and silent skips.
+- Changed in the workflow because of it: the hook tests worktrees and JSON edits.
+- Would do differently: ask the failure-case questions in the first review request every time.
 
 ## Session record up to 2026-12-02
 
