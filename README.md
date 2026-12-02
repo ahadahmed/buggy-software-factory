@@ -2,7 +2,7 @@
 
 A small job tracker built with Next.js and deployed on Vercel. The app is the test target. The real subject is the **Claude Code workflow** used to build it: a skill, a reviewer subagent, a test hook and a plugin that package them.
 
-Status: the base app, the workflow, the first three feature runs, the plugin and most of the audit fixes are merged. Still open: the move to a shared database (#17) and the access model it needs (#18), the README and release decisions (#19), the backlog (#20), JSON backup and restore (#76) and the reviewer record (#57). The app is deployed on Vercel; the production URL is behind Vercel login. Session handover: [docs/handover.md](docs/handover.md).
+Status: the base app, the workflow, the first three feature runs, the plugin and most of the audit fixes are merged. Still open: the move to a shared database (#17), the README and release decisions (#19), the backlog (#20), JSON backup and restore (#76) and the reviewer record (#57). The app is deployed on Vercel; the production URL is behind Vercel login. Session handover: [docs/handover.md](docs/handover.md).
 
 ## Goals
 
@@ -53,7 +53,7 @@ flowchart LR
 
 ## Build order
 
-This was the planned order. The number in each issue title is its place in it. Steps 01 to 17 are done; steps 18 to 21 (#18, #17, #19, #20) are open. A later audit added more issues, tracked in [docs/fix-plan.md](docs/fix-plan.md).
+This was the planned order. The number in each issue title is its place in it. Steps 01 to 18 are done; steps 19 to 21 (#17, #19, #20) are open. A later audit added more issues, tracked in [docs/fix-plan.md](docs/fix-plan.md).
 
 | Step | Issue | Stage |
 |---|---|---|
@@ -118,9 +118,12 @@ Then for each issue:
 - Merge flow for every pull request: rebase the branch onto `master`, squash and merge, then check the Vercel build and the CI run on `master`. Reply on the PR with a one-line answer if a reviewer asked a question.
 - Each issue uses its own git worktree and branch. Once its pull request is merged, remove the worktree (`git worktree remove <path>`), delete the local branch, and run `git worktree prune`.
 
+## Access model
+
+Decided on 2026-12-02 (#18): Vercel login is the only gate. The app has no passcode or accounts, and one shared database means everyone who gets past that login sees and can change the same cards. Keep Vercel deployment protection on; turning it off, or handing out the automation bypass secret or a share link, exposes the data. Previews and end-to-end tests use a separate database from production.
+
 ## Open decisions
 
-- Access model before the shared database goes live (issue #18): a single-user passcode, or a read-only demo with seeded fake data. A shared database means anyone with the URL sees the same cards.
 - Issue #19 covers the public-repo decision and the resume wording. The repository is currently public. The issue asks for a check of the history for secrets and personal data, and is still open.
 - Whether the app shows real applications.
 
