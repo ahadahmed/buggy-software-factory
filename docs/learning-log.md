@@ -4,6 +4,7 @@
 
 | Issue | Time spent | Iterations until tests pass | Reviewer findings (real / false) | Manual fixes |
 |---|---|---|---|---|
+| #15 | not measured | 1 (79 unit tests and 8 end-to-end tests passed after first implementation) | 1 real / 0 false | 0 |
 | #14 | not measured | not recorded (71 unit tests passed before review; 73 after the review fixes) | 2 real / 0 false | 0 |
 | #38 | not measured | 1 (6 end-to-end tests passed first time) | 1 real / 0 false | 0 |
 | #8 | not measured | 1 (55 tests passed after first implementation; review fixes passed 58) | 4 real / 0 false | 0 |
@@ -128,6 +129,13 @@ One entry per feature, five lines.
 - Changed in the workflow because of it: nothing yet.
 - Would do differently: write the log entry as part of each feature, before pausing.
 
+### #15 CSV export
+- Asked for: all cards, with status, as a CSV file that opens correctly in a spreadsheet.
+- Claude did: added lib/csv.ts (quoting, formula-injection guard, UTF-8 byte order mark) and an Export CSV button. Tests check the downloaded bytes; the file was not opened in a spreadsheet app.
+- I had to correct: asked why a permission prompt still appeared after the restart (EnterWorktree on a sibling folder).
+- Changed in the workflow because of it: no more EnterWorktree; work in the new folder by full path.
+- Would do differently: test the filtered case with the first export tests.
+
 ## Session record up to 2026-12-02
 
 - Merged: #5 (PR #35), #6 (PR #36), #8 (PR #37), #38 (PR #39). Board cards moved to Done.
@@ -153,6 +161,7 @@ Recorded 2026-12-02. These are the user's prompts from one session, quoted as ty
 | "set root permission /Users/ahad/workspace/ so that next time you don't have to ask for permission during creating/deleting new workspace" | Permission rules for the workspace folder, so fewer prompts. |
 | "yes but compact and restart first" | State saved to memory before the context was cleared. |
 | "continue, but before continue write down docs/learning-log what we did" | Log written before more work. |
+| "why you still asking for permission after restart" (with a screenshot) | Stopped using EnterWorktree, which always prompts for a folder outside .claude/worktrees/. |
 
 What made this work: a handover file, repo rules in AGENTS.md, a stated merge flow, and short corrections when a step was missed. The permission rules needed a second pass: the first version was set only in the repo and did not cover file edits.
 
