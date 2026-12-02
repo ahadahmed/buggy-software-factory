@@ -62,23 +62,23 @@ One GitHub issue per row. The number in each issue title is its place in this or
 | 04 | [#21 Connect the Next.js MCP server and bundled docs for agents](../../issues/21) | 1 Setup |
 | 05 | [#7 Storage module with an async interface and localStorage adapter](../../issues/7) | 2 Base app |
 | 06 | [#4 Kanban board with five columns](../../issues/4) | 2 Base app |
-| 07 | [#5 Add, edit and delete a card](../../issues/5) | 2 Base app |
-| 08 | [#6 Move a card between columns](../../issues/6) | 2 Base app |
-| 09 | [#8 Empty states and a responsive layout](../../issues/8) | 2 Base app |
-| 10 | [#9 Skill: turn a feature request into plan, code and tests](../../issues/9) | 3 Workflow |
-| 11 | [#10 Reviewer subagent that reads the diff](../../issues/10) | 3 Workflow |
-| 12 | [#11 Test hook that blocks when tests fail](../../issues/11) | 3 Workflow |
-| 13 | [#13 Keep a miss log for every workflow failure](../../issues/13) | 3 Workflow |
+| 07 | [#9 Skill: turn a feature request into plan, code and tests](../../issues/9) | 3 Workflow |
+| 08 | [#10 Reviewer subagent that reads the diff](../../issues/10) | 3 Workflow |
+| 09 | [#11 Test hook that blocks when tests fail](../../issues/11) | 3 Workflow |
+| 10 | [#13 Keep a miss log and a learning log for every workflow run](../../issues/13) | 3 Workflow |
+| 11 | [#5 Add, edit and delete a card (first feature through the workflow)](../../issues/5) | 4 Feature runs |
+| 12 | [#6 Move a card between columns](../../issues/6) | 4 Feature runs |
+| 13 | [#8 Empty states and a responsive layout](../../issues/8) | 4 Feature runs |
 | 14 | [#14 Run 1: status filter](../../issues/14) | 4 Feature runs |
 | 15 | [#15 Run 2: CSV export](../../issues/15) | 4 Feature runs |
 | 16 | [#16 Run 3: follow-up date and overdue badge](../../issues/16) | 4 Feature runs |
-| 17 | [#12 Package the skill, subagent and hook as a plugin](../../issues/12) | 3 Workflow |
+| 17 | [#12 Package the skill, subagent and hook as a plugin](../../issues/12) | 5 Decisions and release |
 | 18 | [#18 Decide the access model for the shared database](../../issues/18) | 5 Decisions and release |
 | 19 | [#17 Run 4: move storage to Turso (libSQL) with Drizzle](../../issues/17) | 4 Feature runs |
 | 20 | [#19 README, resume wording and public-repo decision](../../issues/19) | 5 Decisions and release |
-| 21 | [#20 Backlog: search, CSV import, JSON backup and restore, timeline, stats](../../issues/20) | 6 Backlog |
+| 21 | [#20 Backlog: search, CSV import, JSON backup and restore, card timeline, stats](../../issues/20) | 6 Backlog |
 
-Steps 01 to 09 are built by hand with Claude Code's help. The skill, reviewer and hook (10 to 12) exist so that steps 14 to 16 and 19 can run through the full workflow.
+Steps 01 to 06 are built by hand with Claude Code's help. Step 05 and 06 give the workflow real code to be written against. Steps 07 to 10 build the workflow and the logs. From step 11 on, every feature goes through the full workflow, so the logs have data from the first feature.
 
 The same issues are on a private GitHub project board (Todo, In Progress, Done), sorted by title so the cards follow this order.
 
@@ -142,3 +142,14 @@ Fill in only after the workflow has run, and only with numbers from `docs/miss-l
 > Software Factory: agentic development workflow built with Claude Code (skill, reviewer subagent, test hook, plugin); [N] features shipped to a Vercel app, [N] issues caught by the reviewer.
 
 Leave out any number you did not measure.
+
+## Tracking what you learn
+
+Two files, both started in step 10 and updated at the end of every feature:
+
+- `docs/miss-log.md`: one row per failure of the workflow (skill did not trigger, reviewer missed or invented a problem, hook blocked wrongly, Claude ignored `CLAUDE.md`). Columns: date, issue, what happened, cause, fix, was it fixed in the skill, subagent or hook.
+- `docs/learning-log.md`: one entry per feature, five lines: what I asked for, what Claude did, what I had to correct, what I changed in the workflow because of it, what I would do differently.
+
+Keep numbers per feature in a small table at the top of the learning log: time spent, iterations before tests passed, reviewer findings (real and false), manual fixes. Record them while you work, not afterwards.
+
+Resume story, in this order: the problem (agent output was inconsistent), the system (skill, reviewer, hook, plugin), the evidence (numbers from the logs, before and after a workflow change), and one concrete failure you found and fixed. A named failure with a fix is more credible than a count of features shipped.
