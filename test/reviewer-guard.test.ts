@@ -142,6 +142,12 @@ const denied = [
   "git diff --no-index a b",
   "git log --show-signature",
   "git log --format=%G?",
+  "git log --format=%-GS",
+  "git log --format=%+GS",
+  "git log --pretty='% GS'",
+  "git -C ~ status",
+  "git -C ~/.. status",
+  "git -C sub/.. status",
   "git log --pretty=myalias",
   "git status --help",
   "git -C",
@@ -164,6 +170,8 @@ describe.each([
     const result = run(payload(command, agent));
     expect(result.status).toBe(2);
     expect(result.stderr).toContain("Reviewer Bash guard");
+    // A guard that crashed would also exit 2, so require a real refusal.
+    expect(result.stderr).not.toContain("could not check");
   });
 
   it("allows -C into a worktree of the same repository", () => {
