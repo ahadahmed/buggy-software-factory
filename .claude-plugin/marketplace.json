@@ -1,0 +1,14 @@
+{
+  "name": "buggy-software-factory",
+  "description": "The workflow pieces built for the buggy-software-factory job tracker.",
+  "owner": {
+    "name": "ahadahmed"
+  },
+  "plugins": [
+    {
+      "name": "feature-workflow",
+      "source": "./plugins/feature-workflow",
+      "description": "A test-first feature workflow skill, a reviewer agent, and a hook that runs the tests after edits."
+    }
+  ]
+}

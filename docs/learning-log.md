@@ -4,6 +4,7 @@
 
 | Issue | Time spent | Iterations until tests pass | Reviewer findings (real / false) | Manual fixes |
 |---|---|---|---|---|
+| #12 | not measured | 1 (94 tests passed after first implementation; 98 after the review fixes) | 7 real / 0 false | 0 |
 | #16 | not measured | 2 (one existing schema test needed the new field; then 89 passed; 90 after the review fix) | 1 real / 0 false (plus 2 minor notes) | 0 |
 | #15 | not measured | 1 (79 unit tests and 8 end-to-end tests passed after first implementation) | 1 real / 0 false | 0 |
 | #14 | not measured | not recorded (71 unit tests passed before review; 73 after the review fixes) | 2 real / 0 false | 0 |
@@ -144,11 +145,17 @@ One entry per feature, five lines.
 - Changed in the workflow because of it: nothing yet.
 - Would do differently: test invalid input for every new input type.
 
+### #12 Plugin packaging
+- Asked for: the skill, reviewer and hook as a plugin that installs into a clean project.
+- Claude did: added plugins/feature-workflow/, a marketplace file and hook tests. Installed it into an empty folder with a separate config directory; the inventory listed 1 skill, 1 agent, 1 hook. Not tried in a live session.
+- I had to correct: nothing from the user. The reviewer found seven problems, including a hook that would fail every edit in a fresh npm project.
+- Changed in the workflow because of it: the pieces can be installed elsewhere.
+- Would do differently: test the hook against a freshly initialised project from the start.
+
 ## Session record up to 2026-12-02
 
 - Merged: #5 (PR #35), #6 (PR #36), #8 (PR #37), #38 (PR #39). Board cards moved to Done.
-- #14: implemented and reviewed; PR and merge follow this entry.
-- Still planned: #15 (CSV export), #16 (follow-up date and overdue badge), #12 (plugin packaging).
+- Later the same day: #14 (PR #40), #15 (PR #41), #16 (PR #42) merged, then #12.
 - Waiting on the user: #17 (Turso), #18 (access model).
 - Setup changes: workspace permission rules (repo-local, then user-level), Vercel bypass secret in .env.local and GitHub secrets (set by the user), Claude in Chrome loaded by restarting with claude --chrome.
 - Open: the end-to-end workflow did not start by itself after the #38 deployment (cause unknown); the test hook runs in the main checkout, not the worktree; docs/handover.md is out of date; touch devices are untested.
