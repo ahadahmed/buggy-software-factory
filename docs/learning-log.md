@@ -4,6 +4,7 @@
 
 | Issue | Time spent | Iterations until tests pass | Reviewer findings (real / false) | Manual fixes |
 |---|---|---|---|---|
+| #77 | not measured | all passed (the workflow change has not run on a runner) | not run (workflow file only) | 0 |
 | #54 | not measured | all passed (docs only) | not run (docs only) | 0 |
 | #48 | not measured | all passed | 1 real / 0 false (version bump; plus a process note) | 0 |
 | #60 | not measured | all passed first time | 0 | 0 |
@@ -234,6 +235,13 @@ One entry per feature, five lines.
 ### #54 Update the README and handover
 - Asked for: issue #54 (from the audit).
 - Claude did: Rewrote the handover and updated the README to the current state, checked against git, GitHub and a test run.
+
+### #77 Slow end-to-end runs
+- Asked for: stop end-to-end runs stalling for minutes in `npx playwright install --with-deps chromium`.
+- Claude did: dropped `--with-deps` and set a 10 minute job timeout, after apt logs from both runner image versions showed every Chromium library already installed (some were only upgraded) and only fonts newly added.
+- I had to correct: nothing noted
+- Changed in the workflow because of it: `e2e.yml` no longer runs apt and has a time limit.
+- Would do differently: not recorded
 
 ## Session record up to 2026-12-02
 
