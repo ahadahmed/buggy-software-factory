@@ -4,6 +4,7 @@
 
 | Issue | Time spent | Iterations until tests pass | Reviewer findings (real / false) | Manual fixes |
 |---|---|---|---|---|
+| #5 | not measured | 1 (38 tests passed first time after implementing; 2 more went red then green for the review fixes) | 2 real / 0 false | 0 |
 | #2 | not measured | 2 (first install failed on peer dependency; second succeeded) | not run | 1 (the peer-dependency bump) |
 | #4 | not measured | 2 test failures before passing | not run | 2 (cleanup, aria name) |
 | #7 | not measured | 1 test failure before passing (version-0 migration returned a value for a string input) | not run | 1 (migration guard) |
@@ -87,6 +88,13 @@ One entry per feature, five lines.
 - I had to correct: the plan claimed protection before it was checked. Production stayed public until the user chose "All Deployments".
 - Changed in the workflow because of it: nothing yet (rule pending: verify URLs before saying access is protected).
 - Would do differently: check each URL after a settings change, before saying it is done.
+
+### #5 Add, edit and delete a card
+- Asked for: a card dialog for create and edit, zod validation with inline errors, delete confirmation, new cards in Saved.
+- Claude did: wrote tests first, implemented it, ran 42 tests, lint, build, and a headless Chrome add/edit/delete check; the reviewer subagent ran. First feature run through feature-workflow (invoked by name, so triggering is still untested). Time not measured.
+- I had to correct: nothing noted from the user; the reviewer found the focus problems.
+- Changed in the workflow because of it: nothing yet.
+- Would do differently: test focus behaviour with the first tests; check that the hook runs in the worktree.
 
 ### #<issue> <title>
 - Asked for:
