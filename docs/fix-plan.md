@@ -5,7 +5,7 @@ Written 2026-12-02. Order follows the priority and effort table the user set. Ba
 | Order | Issue | Priority / effort | Note |
 |---|---|---|---|
 | 1 | #44 hook tests the wrong checkout | Urgent / Low | **Done** (PR #62). Older git versions not run |
-| 2 | #45 storage errors not shown | Urgent / Medium | **Done** with its pull request. #43 can reuse the error message |
+| 2 | #45 storage errors not shown | Urgent / Medium | **Done** (PR #63). #43 can reuse the error message |
 | 3 | #43 unreadable data overwritten | Urgent / Medium | Include the non-integer version crash, and stored text `null`, which fails to load |
 | 4 | #51 CI on pull requests | High / Low | User decided 2026-12-02: require the checks on `master` |
 | 5 | #49 focus after delete | High / Low | |
