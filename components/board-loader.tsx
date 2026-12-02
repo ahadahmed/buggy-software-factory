@@ -7,6 +7,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { Board } from "@/components/board";
 import { StatusFilterSelect } from "@/components/status-filter";
@@ -44,6 +45,15 @@ function describe(error: unknown, fallback: string): string {
     : fallback;
 }
 
+// A tab left open past midnight has an old date. Check it again when the tab is
+// shown. Only a new date renders, and focus stays where it is.
+function onTabShown(check: () => void) {
+  document.addEventListener("visibilitychange", check);
+  return () => document.removeEventListener("visibilitychange", check);
+}
+
+const currentDay = () => toIsoDate(new Date());
+
 const LOAD_FAILED =
   "Could not read your saved cards. Check that this browser allows site storage, then reload the page.";
 
@@ -65,6 +75,8 @@ export function BoardLoader() {
   // Null outside a Next.js router, as in most component tests.
   const filter = parseFilter(useSearchParams()?.get("status"));
   const statuses = visibleStatuses(filter);
+  // Empty on the server, which does not know the user's day.
+  const today = useSyncExternalStore(onTabShown, currentDay, () => "");
   // Says where a new card went when the filter hides it.
   const [notice, setNotice] = useState("");
   // A filter change remounts columns. Forget the last move and the notice, so
@@ -265,7 +277,7 @@ export function BoardLoader() {
           loading={!cards}
           onMove={moveCard}
           movedId={movedId}
-          today={toIsoDate(new Date())}
+          today={today}
           onEdit={(card) => open({ type: "edit", card })}
           onDelete={(card) => open({ type: "delete", card })}
         />

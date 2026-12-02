@@ -1,11 +1,12 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Board } from "@/components/board";
 import { BoardLoader } from "@/components/board-loader";
 import { getCardStore, type Card } from "@/lib/storage";
 
 afterEach(() => {
   window.localStorage.clear();
+  vi.useRealTimers();
 });
 
 const card = (fields: Partial<Card>): Card => ({
@@ -30,6 +31,28 @@ describe("follow-up date", () => {
       <Board cards={[card({ followUpDate: "2026-06-14" })]} today="2026-06-14" />,
     );
     expect(screen.queryByText("Overdue")).toBeNull();
+  });
+
+  it("gets its badge when a tab left open past midnight is shown again", async () => {
+    // Only the clock is faked, so that findBy still works.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 5, 14, 23, 59));
+    await getCardStore().saveCard(card({ followUpDate: "2026-06-14" }));
+    render(<BoardLoader />);
+    const edit = await screen.findByRole("button", {
+      name: "Edit Acme, Engineer",
+    });
+    edit.focus();
+    expect(screen.queryByText("Overdue")).toBeNull();
+
+    vi.setSystemTime(new Date(2026, 5, 15, 0, 1));
+    expect(document.visibilityState).toBe("visible");
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+
+    expect(screen.getByText("Overdue")).toBeInTheDocument();
+    expect(edit).toHaveFocus();
   });
 
   it("is saved from the form, kept on edit, and can be cleared", async () => {
