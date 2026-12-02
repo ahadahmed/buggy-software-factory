@@ -13,7 +13,7 @@ Written 2026-12-02. Order follows the priority and effort table the user set. Ba
 | 7 | #47 stale view overwrites | High / Medium | **Done** |
 | 8 | #46 reviewer tool limit | High / Medium | **Done**: Bash restricted by a hook. Seen refusing live headless; untrusted folders and a marketplace install not tried |
 | 9 | #48 reviewer instructions | Medium / Low | Then replay in a new session (see criteria) |
-| 10 | #59 plugin wording | Medium / Low | Wording depends on #46 |
+| 10 | #59 plugin wording | Medium / Low | **Done** in the same pull request as #48 |
 | 11 | #56 runtime check tool | Medium / Low | **Done**: step 6 uses the browser tests |
 | 12 | #50 tests after deployment | Medium / Medium | **Done**: fixed by turning on `repository_dispatch` events in Vercel (user). No code change |
 | 13 | #53 page title | Low / Low | **Done** |
