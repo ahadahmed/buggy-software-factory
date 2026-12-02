@@ -36,7 +36,7 @@ Follow these steps in order. Do not skip one because it looks small.
 
 - Run `npm test` until it passes.
 - Run `npm run lint`.
-- Check the running app: start `npm run dev` and use the `next-dev-loop` skill (MCP `get_errors` and `get_compilation_issues`) to confirm no runtime errors.
+- Check the running app: run `npm run test:e2e` with `BASE_URL` unset. It builds the app, serves it locally and fails on page or console errors. It covers only the flows in `e2e/`, so add a test there when the change affects what the user sees or does.
 - Run `npm run build` before finishing.
 
 ## 7. Report
