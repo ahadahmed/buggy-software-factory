@@ -117,14 +117,15 @@ function CardItem({
 function Column({
   status,
   cards,
+  loading,
   ...actions
-}: { status: Status; cards: Card[] } & CardActions) {
+}: { status: Status; cards: Card[]; loading?: boolean } & CardActions) {
   const { setNodeRef, isOver } = useDroppable({ id: status });
   return (
     <section
       ref={setNodeRef}
       aria-label={status}
-      className={`${isOver ? "ring-2 ring-zinc-400 " : ""}flex w-64 shrink-0 flex-col gap-3 rounded-lg bg-zinc-100 p-3 dark:bg-zinc-950`}
+      className={`${isOver ? "ring-2 ring-zinc-400 " : ""}flex w-64 shrink-0 snap-start flex-col gap-3 rounded-lg bg-zinc-100 p-3 dark:bg-zinc-950`}
     >
       <h2
         className="flex items-center justify-between text-sm font-semibold text-zinc-800 dark:text-zinc-200"
@@ -134,6 +135,9 @@ function Column({
           {cards.length}
         </span>
       </h2>
+      {!loading && cards.length === 0 && (
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">No cards</p>
+      )}
       <ul className="flex flex-col gap-2">
         {cards.map((card) => (
           <CardItem key={card.id} card={card} {...actions} />
@@ -145,8 +149,9 @@ function Column({
 
 export function Board({
   cards,
+  loading,
   ...actions
-}: { cards: Card[] } & CardActions) {
+}: { cards: Card[]; loading?: boolean } & CardActions) {
   const groups = groupByStatus(cards);
   // A small distance keeps a click on the handle from starting a drag.
   const sensors = useSensors(
@@ -165,12 +170,13 @@ export function Board({
   return (
     // A fixed id keeps server and client markup the same.
     <DndContext id="board" sensors={sensors} onDragEnd={onDragEnd}>
-      <div className="flex gap-4 overflow-x-auto pb-2">
+      <div className="flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2 sm:snap-none">
         {STATUSES.map((status) => (
           <Column
             key={status}
             status={status}
             cards={groups[status]}
+            loading={loading}
             {...actions}
           />
         ))}
