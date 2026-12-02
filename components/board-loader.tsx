@@ -1,19 +1,28 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Board } from "@/components/board";
 import { StatusFilterSelect } from "@/components/status-filter";
 import { filterCards, parseFilter, visibleStatuses } from "@/lib/filter-cards";
 import { CardForm } from "@/components/card-form";
 import { DeleteConfirm } from "@/components/delete-confirm";
+import { restoreFocus } from "@/components/restore-focus";
 import { ExportButton } from "@/components/export-button";
 import { toIsoDate } from "@/lib/overdue";
 import {
+  CardNotFoundError,
   getCardStore,
   NewerDataError,
   UnreadableDataError,
   type Card,
+  type CardEdits,
   type Status,
 } from "@/lib/storage";
 
@@ -24,6 +33,9 @@ type OpenDialog =
 
 // What to tell the user about a failed storage call.
 function describe(error: unknown, fallback: string): string {
+  if (error instanceof CardNotFoundError) {
+    return "This card is no longer saved. It may have been deleted in another tab. Nothing was saved.";
+  }
   if (error instanceof UnreadableDataError) {
     return "Your saved cards could not be read. Nothing was changed. They are still in this browser's storage, so do not clear this site's data.";
   }
@@ -35,8 +47,9 @@ function describe(error: unknown, fallback: string): string {
 const LOAD_FAILED =
   "Could not read your saved cards. Check that this browser allows site storage, then reload the page.";
 
-// Browser-only: reads cards from storage after mount, renders the board, and
-// handles moving cards and the add, edit and delete dialogs.
+// Browser-only: reads cards from storage after mount and when they change in
+// another tab, renders the board, and handles moving cards and the add, edit and
+// delete dialogs.
 export function BoardLoader() {
   // undefined until storage has been read.
   const [cards, setCards] = useState<Card[]>();
@@ -48,7 +61,6 @@ export function BoardLoader() {
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
   const alert = useRef<HTMLParagraphElement>(null);
-  const addButton = useRef<HTMLButtonElement>(null);
   const filterSelect = useRef<HTMLSelectElement>(null);
   // Null outside a Next.js router, as in most component tests.
   const filter = parseFilter(useSearchParams()?.get("status"));
@@ -65,30 +77,72 @@ export function BoardLoader() {
     setActionError("");
   }
 
-  useEffect(() => {
-    let active = true;
-    async function load() {
-      try {
-        const loaded = await getCardStore().listCards();
-        const invalid = await getCardStore().countUnreadableCards();
-        if (active) {
-          setCards(loaded);
-          setSkipped(invalid);
-        }
-      } catch (error) {
-        if (active) setLoadError(describe(error, LOAD_FAILED));
+  // Only the latest read is applied.
+  const latestRead = useRef(0);
+  // What had focus before a change from elsewhere was rendered.
+  const focused = useRef<HTMLElement>(null);
+
+  // Bumped by each change from elsewhere, so that it always renders and the
+  // focus noted above is used then, not at some later render.
+  const [, setExternalChanges] = useState(0);
+
+  // Reads the cards again. A successful read also ends an earlier failure.
+  const refresh = useCallback(async (external = false) => {
+    const read = ++latestRead.current;
+    try {
+      const next = await getCardStore().listCards();
+      const invalid = await getCardStore().countUnreadableCards();
+      if (read !== latestRead.current) return;
+      if (external) {
+        focused.current = document.activeElement as HTMLElement | null;
+        // A card moved here earlier must not take focus if it mounts again.
+        setMovedId(undefined);
+        setExternalChanges((count) => count + 1);
       }
+      setCards(next);
+      setSkipped(invalid);
+      setLoadError("");
+    } catch (error) {
+      if (read !== latestRead.current) return;
+      if (external) {
+        focused.current = document.activeElement as HTMLElement | null;
+        setExternalChanges((count) => count + 1);
+      }
+      setLoadError(describe(error, LOAD_FAILED));
     }
-    load();
-    return () => {
-      active = false;
-    };
   }, []);
 
+  useEffect(() => {
+    const reads = latestRead;
+    let stop: (() => void) | undefined;
+    try {
+      stop = getCardStore().subscribe(() => refresh(true));
+    } catch {
+      // The read below reports why storage cannot be used.
+    }
+    // Deferred, because lint rejects a call that sets state inside the effect.
+    Promise.resolve().then(() => refresh());
+    return () => {
+      stop?.();
+      reads.current++;
+    };
+  }, [refresh]);
+
+  // The change may have removed or disabled what had focus.
+  useLayoutEffect(() => {
+    const element = focused.current;
+    focused.current = null;
+    if (element && element !== document.body) restoreFocus(element);
+  });
+
   // A failed re-read removes the board and what had focus, so focus the message.
+  // Focus that is still on a usable control stays there.
   const loaded = cards !== undefined;
   useEffect(() => {
-    if (loadError && loaded && !dialog) alert.current?.focus();
+    const active = document.activeElement;
+    const lost =
+      !active || active === document.body || active.matches(":disabled");
+    if (loadError && loaded && !dialog && lost) alert.current?.focus();
   }, [loadError, loaded, dialog]);
 
   function open(next: OpenDialog | null) {
@@ -110,24 +164,16 @@ export function BoardLoader() {
     }
   }
 
-  async function reload() {
-    try {
-      setCards(await getCardStore().listCards());
-      setSkipped(await getCardStore().countUnreadableCards());
-    } catch (error) {
-      setLoadError(describe(error, LOAD_FAILED));
-    }
-  }
-
-  async function save(card: Card) {
+  async function save(card: Card, edits?: CardEdits) {
     const saved = await write(
-      () => getCardStore().saveCard(card),
+      () =>
+        edits
+          ? getCardStore().updateCard(card.id, edits)
+          : getCardStore().saveCard(card),
       "Could not save the card. Browser storage may be full or blocked.",
     );
     if (!saved) return;
-    // The first card removes the call to action, which may have opened this.
-    if (cards?.length === 0) addButton.current?.focus();
-    await reload();
+    await refresh();
     setNotice(
       dialog?.type === "create" && !statuses.includes(card.status)
         ? `${card.company} was added to ${card.status}, which this filter hides.`
@@ -142,9 +188,7 @@ export function BoardLoader() {
       "Could not delete the card. Browser storage may be full or blocked.",
     );
     if (!removed) return;
-    // The delete removes the button that opened this dialog.
-    addButton.current?.focus();
-    await reload();
+    await refresh();
     close();
   }
 
@@ -158,7 +202,7 @@ export function BoardLoader() {
     setMovedId(id);
     // The card is about to leave the view, so give focus a place to go.
     if (!statuses.includes(status)) filterSelect.current?.focus();
-    await reload();
+    await refresh();
   }
 
   return (
@@ -166,7 +210,7 @@ export function BoardLoader() {
       <div className="mb-4 flex flex-wrap items-center gap-4">
         <button
           type="button"
-          ref={addButton}
+          data-focus-fallback
           disabled={!!loadError}
           onClick={() => open({ type: "create" })}
           className="rounded-md bg-zinc-900 px-3 py-1.5 text-sm text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
@@ -237,7 +281,7 @@ export function BoardLoader() {
       )}
       {dialog?.type === "delete" && (
         <DeleteConfirm
-          card={dialog.card}
+          card={cards?.find((c) => c.id === dialog.card.id) ?? dialog.card}
           error={actionError}
           onConfirm={() => remove(dialog.card.id)}
           onCancel={close}

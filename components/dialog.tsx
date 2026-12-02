@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
+import { restoreFocus } from "@/components/restore-focus";
 
 // A modal overlay. Escape closes it, Tab stays inside it, and focus returns
 // to where it was when it closes.
@@ -22,7 +23,9 @@ export function Dialog({
     ref.current
       ?.querySelector<HTMLElement>("input, textarea, button")
       ?.focus();
-    return () => previous?.focus();
+    return () => {
+      if (previous) restoreFocus(previous);
+    };
   }, []);
 
   function onKeyDown(event: React.KeyboardEvent) {

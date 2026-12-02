@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { Dialog } from "@/components/dialog";
 import { cardSchema, type CardFields } from "@/lib/card-schema";
-import type { Card } from "@/lib/storage";
+import type { Card, CardEdits } from "@/lib/storage";
 
 const FIELDS = [
   { name: "company", label: "Company" },
@@ -24,17 +24,20 @@ export function CardForm({
   card?: Card;
   // Why the last save failed.
   error?: string;
-  onSave: (card: Card) => void;
+  // For an edit, `edits` holds only the fields the user changed.
+  onSave: (card: Card, edits?: CardEdits) => void;
   onInvalid?: () => void;
   onCancel: () => void;
 }) {
-  const [values, setValues] = useState<CardFields>({
+  // What the form opened with, to tell which fields the user changed.
+  const [initial] = useState<CardFields>(() => ({
     company: card?.company ?? "",
     role: card?.role ?? "",
     link: card?.link ?? "",
     notes: card?.notes ?? "",
     followUpDate: card?.followUpDate ?? "",
-  });
+  }));
+  const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState<
     Partial<Record<keyof CardFields, string>>
   >({});
@@ -61,12 +64,24 @@ export function CardForm({
       onInvalid?.();
       return;
     }
-    onSave({
-      id: card?.id ?? crypto.randomUUID(),
-      status: card?.status ?? "Saved",
+    const fields = {
       ...result.data,
       followUpDate: result.data.followUpDate || undefined,
-    });
+    };
+    const next: Card = {
+      id: card?.id ?? crypto.randomUUID(),
+      status: card?.status ?? "Saved",
+      ...fields,
+    };
+    if (!card) return onSave(next);
+    onSave(
+      next,
+      Object.fromEntries(
+        FIELDS.filter(({ name }) => values[name] !== initial[name]).map(
+          ({ name }) => [name, fields[name]],
+        ),
+      ),
+    );
   }
 
   return (

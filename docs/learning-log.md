@@ -4,6 +4,7 @@
 
 | Issue | Time spent | Iterations until tests pass | Reviewer findings (real / false) | Manual fixes |
 |---|---|---|---|---|
+| #47 | not measured | all passed after review fix | 1 real / 0 false (self-graded) | 0 |
 | #46 | not measured | 1 unexplained failure of 2 tests in one run before review; all passed after | 4 real / 0 false (self-graded) | 0 |
 | #51 | not measured | all passed | not run (workflow file only) | 0 |
 | #49 | not measured | all passed first time | 0 | 0 |
@@ -209,6 +210,10 @@ One entry per feature, five lines.
 ### #46 Restrict the reviewer's Bash with a hook
 - Asked for: issue #46 (from the audit).
 - Claude did: A hook limits the reviewer agent's Bash to git status, diff and log, in both copies.
+
+### #47 Keep changes made in other tabs
+- Asked for: issue #47 (from the audit).
+- Claude did: Edits save only changed fields and never recreate a deleted card; the board follows changes from other tabs.
 
 ## Session record up to 2026-12-02
 

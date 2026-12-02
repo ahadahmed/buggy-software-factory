@@ -163,6 +163,33 @@ test("rejects a half-typed follow-up date", async ({ page }) => {
   await expect(page.getByText("Enter a valid date")).toBeVisible();
 });
 
+test("follows changes made in another tab", async ({ page, context }) => {
+  await addCard(page, "Acme", "Engineer");
+  const other = await context.newPage();
+  other.on("pageerror", (error) => errors.push(error.message));
+  await other.goto("/");
+
+  await page.getByRole("button", { name: "Edit Acme, Engineer" }).click();
+  await other.getByRole("button", { name: "Move Acme, Engineer to" }).click();
+  await other.getByRole("button", { name: "Offer", exact: true }).click();
+  await expect(column(page, "Offer").getByText("Acme")).toBeVisible();
+
+  await page.getByLabel("Role").fill("Lead");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(column(other, "Offer").getByText("Lead")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Edit Acme, Lead" }),
+  ).toBeFocused();
+
+  await other.evaluate(() => window.localStorage.clear());
+  await expect(
+    page.getByRole("button", { name: "Add your first card" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Add card", exact: true }),
+  ).toBeFocused();
+});
+
 for (const width of [375, 1280]) {
   test(`has no horizontal page overflow at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });

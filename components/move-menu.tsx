@@ -8,11 +8,13 @@ export function MoveMenu({
   label,
   current,
   focusOnMount,
+  focusKey,
   onMove,
 }: {
   label: string;
   current: Status;
   focusOnMount?: boolean;
+  focusKey?: string;
   onMove: (status: Status) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -31,6 +33,7 @@ export function MoveMenu({
         ref={toggle}
         // A moved card is mounted again in its new column.
         autoFocus={focusOnMount}
+        data-focus-key={focusKey}
         aria-label={label}
         aria-expanded={open}
         onClick={() => setOpen(!open)}
@@ -44,6 +47,7 @@ export function MoveMenu({
             <button
               key={status}
               type="button"
+              data-focus-key={focusKey}
               onClick={() => onMove(status)}
               className="py-1 text-left"
             >

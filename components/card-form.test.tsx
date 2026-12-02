@@ -61,7 +61,10 @@ describe("CardForm", () => {
     type("Role", "Lead");
     submit();
 
-    expect(onSave).toHaveBeenCalledWith({ ...card, role: "Lead" });
+    expect(onSave).toHaveBeenCalledWith(
+      { ...card, role: "Lead" },
+      { role: "Lead" },
+    );
   });
 
   it("cancels with the button or Escape", () => {

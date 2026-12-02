@@ -7,3 +7,8 @@ export class NewerDataError extends Error {
 export class UnreadableDataError extends Error {
   name = "UnreadableDataError";
 }
+
+// The card to change is not stored, for example because another tab deleted it.
+export class CardNotFoundError extends Error {
+  name = "CardNotFoundError";
+}
