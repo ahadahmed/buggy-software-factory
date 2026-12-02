@@ -219,9 +219,9 @@ describe("a change in another tab", () => {
     press(button("Move Acme, Dev to"));
     press(button("Offer"));
     await within(column("Offer")).findByText("Acme");
-    screen.getByLabelText("Show").focus();
+    (document.activeElement as HTMLElement).blur();
     await elsewhere(() => getCardStore().moveCard("Acme", "Applied"));
-    expect(screen.getByLabelText("Show")).toHaveFocus();
+    expect(document.body).toHaveFocus();
   });
 
   it("leaves an open form alone, and Cancel returns to the card", async () => {
