@@ -86,3 +86,24 @@ Changes to the workflow around it:
 | Honest scope | Report ends with what was not checked | Every run | Partly: usually says tests were not run |
 
 Replaying known defects only shows the reviewer can find what we already know. Also record, for each new issue, whether the line was in a reviewed change. A changed agent definition loads in a new session, so replay it there.
+
+## Replay result (2026-12-02)
+
+Reviewer instructions at `0da9287`, Sonnet 5.5, one scored run each on copies of the #5 and #16 changes. Scored by the same workflow that wrote the instructions, so not independent.
+
+| Issue | #5 run | #16 run |
+|---|---|---|
+| #43 unreadable data overwritten | Reported (not the per-card or version cases) | Not reported |
+| #45 storage errors not shown | Reported | Reported |
+| #47 stale view overwrites | Reported | Reported |
+| #49 focus lost after delete | Reported (the change held a hint) | n/a |
+| #60 stale overdue badge | n/a | Reported |
+
+At most 1 of 11 findings across both runs was false.
+
+Limits:
+- Very small sample; the checklist names these defect types, so it shows the checklist is followed, not that new kinds of defect are found.
+- Most git calls in the replay folders needed approval and were refused; in the #16 run the reviewer never saw a diff.
+- The outer session added detail to the review request, so finding new files unaided (#48) was not tested.
+- **The Bash guard hook was not seen to run:** a `find` command succeeded in the #5 run. Cause not verified (the folder may have been untrusted). Open.
+- An `advisor` tool appeared in both runs although the agent does not list it; its effect is unknown.
