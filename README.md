@@ -161,3 +161,14 @@ Resume story, in this order: the problem (agent output was inconsistent), the sy
 - `npm run test:e2e` builds the app and tests it locally in the installed Chrome.
 - To test a deployment, set `VERCEL_AUTOMATION_BYPASS_SECRET` (Vercel: Settings, Deployment Protection, Protection Bypass for Automation) in `.env.local`, then run `BASE_URL=https://buggy-software-factory.vercel.app npm run test:e2e`.
 - `.github/workflows/e2e.yml` runs them after each Vercel deployment. It needs the same secret as a GitHub repository secret and the Vercel Git integration.
+
+## Claude Code plugin
+
+`plugins/feature-workflow/` packages the feature-workflow skill, a reviewer agent that is instructed not to edit, and a hook that runs `npm test` after source edits. The hook runs your project's test script, and needs `bash` and Node. The reviewer's limits are instructions plus its tool list; do not rely on them to block shell commands. In another project:
+
+```
+/plugin marketplace add ahadahmed/buggy-software-factory
+/plugin install feature-workflow@buggy-software-factory
+```
+
+The plugin copies are generic. The ones in `.claude/` hold this app's own rules, so installing the plugin in this repo would run the tests twice.
