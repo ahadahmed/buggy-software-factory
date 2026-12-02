@@ -4,6 +4,7 @@
 
 | Issue | Time spent | Iterations until tests pass | Reviewer findings (real / false) | Manual fixes |
 |---|---|---|---|---|
+| #8 | not measured | 1 (55 tests passed after first implementation; review fixes passed 58) | 4 real / 0 false | 0 |
 | #6 | not measured | 1 (50 tests passed after first implementation; rework after review passed 52) | 3 real / 0 false | 0 |
 | #5 | not measured | 1 (38 tests passed first time after implementing; 2 more went red then green for the review fixes) | 2 real / 0 false | 0 |
 | #2 | not measured | 2 (first install failed on peer dependency; second succeeded) | not run | 1 (the peer-dependency bump) |
@@ -103,6 +104,13 @@ One entry per feature, five lines.
 - I had to correct: the user asked that board cards be moved by dragging on the board.
 - Changed in the workflow because of it: nothing in the repo yet.
 - Would do differently: run new tests before implementing; avoid select as an action menu.
+
+### #8 Empty states and a responsive layout
+- Asked for: empty column text, first-run call to action, snap scrolling on small screens, no page overflow at 375px and 1280px.
+- Claude did: implemented it; 58 tests, lint, build; headless Chrome measured no page overflow at 375px and 1280px (before the review fixes); reviewer ran.
+- I had to correct: nothing noted from the user on the feature.
+- Changed in the workflow because of it: nothing yet.
+- Would do differently: test loading and focus states from the start.
 
 ### #<issue> <title>
 - Asked for:
