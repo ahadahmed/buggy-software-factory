@@ -325,3 +325,11 @@ export default defineConfig({
 - I had to correct:
 - Changed in the workflow because of it:
 - Would do differently:
+
+## #76 JSON backup and restore (2026-12-03)
+
+- Asked for: delegate to sub-agents, with model and effort set by difficulty.
+- Claude did: Opus at high effort built it, because a bad restore destroys data; the reviewer checked it; the same agent fixed five findings.
+- I had to correct: nothing from the user.
+- Changed in the workflow because of it: nothing yet; the reviewer's refused git access is logged.
+- Would do differently: ask for a test of the step after each recovery in the first prompt.
