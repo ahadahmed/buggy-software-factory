@@ -16,6 +16,13 @@ export const cardSchema = z.object({
       "Enter a valid http or https URL",
     ),
   notes: z.string(),
+  followUpDate: z
+    .string()
+    .refine(
+      (value) => value === "" || z.iso.date().safeParse(value).success,
+      "Enter a valid date",
+    )
+    .default(""),
 });
 
 export type CardFields = z.infer<typeof cardSchema>;

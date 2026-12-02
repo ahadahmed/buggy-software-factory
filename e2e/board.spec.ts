@@ -135,8 +135,32 @@ test("exports the cards as a CSV file", async ({ page }) => {
   ]);
   expect(download.suggestedFilename()).toBe("job-cards.csv");
   expect(await readFile(await download.path(), "utf8")).toBe(
-    '﻿Company,Role,Status,Link,Notes\r\n"Acme, ""Inc""",Engineer,Saved,,\r\n',
+    '﻿Company,Role,Status,Link,Notes,Follow-up date\r\n"Acme, ""Inc""",Engineer,Saved,,,\r\n',
   );
+});
+
+test("marks a card overdue after its follow-up date", async ({ page }) => {
+  await page.getByRole("button", { name: "Add card", exact: true }).click();
+  await page.getByLabel("Company").fill("Acme");
+  await page.getByLabel("Role").fill("Engineer");
+  await page.getByLabel("Follow-up date").fill("2000-01-01");
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.reload();
+  await expect(page.getByText("Overdue")).toBeVisible();
+
+  await page.getByRole("button", { name: "Move Acme, Engineer to" }).click();
+  await page.getByRole("button", { name: "Offer", exact: true }).click();
+  await expect(column(page, "Offer").getByText("Acme")).toBeVisible();
+  await expect(page.getByText("Overdue")).toBeHidden();
+});
+
+test("rejects a half-typed follow-up date", async ({ page }) => {
+  await page.getByRole("button", { name: "Add card", exact: true }).click();
+  await page.getByLabel("Company").fill("Acme");
+  await page.getByLabel("Role").fill("Engineer");
+  await page.getByLabel("Follow-up date").pressSequentially("02");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Enter a valid date")).toBeVisible();
 });
 
 for (const width of [375, 1280]) {

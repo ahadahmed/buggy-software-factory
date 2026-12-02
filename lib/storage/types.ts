@@ -16,6 +16,8 @@ export type Card = {
   link: string;
   notes: string;
   status: Status;
+  // "YYYY-MM-DD", absent when no follow-up is planned.
+  followUpDate?: string;
 };
 
 // Shape of the data stored in localStorage at the current schema version.

@@ -23,8 +23,21 @@ describe("cardSchema", () => {
       link: " https://example.com/job ",
       notes: "",
     });
-    expect(result).toEqual({ ...valid, link: "https://example.com/job" });
+    expect(result).toEqual({
+      ...valid,
+      link: "https://example.com/job",
+      followUpDate: "",
+    });
   });
+
+  it.each(["tomorrow", "2026-02-30", "14/06/2026"])(
+    "rejects the follow-up date %s",
+    (followUpDate) => {
+      expect(cardSchema.safeParse({ ...valid, followUpDate }).success).toBe(
+        false,
+      );
+    },
+  );
 
   it.each([
     "not a url",

@@ -10,6 +10,7 @@ const FIELDS = [
   { name: "role", label: "Role" },
   { name: "link", label: "Posting link" },
   { name: "notes", label: "Notes" },
+  { name: "followUpDate", label: "Follow-up date" },
 ] as const;
 
 // One form for both create (no card) and edit.
@@ -27,26 +28,38 @@ export function CardForm({
     role: card?.role ?? "",
     link: card?.link ?? "",
     notes: card?.notes ?? "",
+    followUpDate: card?.followUpDate ?? "",
   });
   const [errors, setErrors] = useState<
     Partial<Record<keyof CardFields, string>>
   >({});
 
-  function handleSubmit(event: FormEvent) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const result = cardSchema.safeParse(values);
-    if (!result.success) {
-      setErrors(
-        Object.fromEntries(
-          result.error.issues.map((issue) => [issue.path[0], issue.message]),
+    // A half-typed or impossible date reads as "", which would silently drop
+    // the date. Only the input itself knows.
+    const date = event.currentTarget.querySelector<HTMLInputElement>(
+      "#card-followUpDate",
+    );
+    const badDate = date?.validity.badInput;
+    if (!result.success || badDate) {
+      setErrors({
+        ...Object.fromEntries(
+          (result.error?.issues ?? []).map((issue) => [
+            issue.path[0],
+            issue.message,
+          ]),
         ),
-      );
+        ...(badDate && { followUpDate: "Enter a valid date" }),
+      });
       return;
     }
     onSave({
       id: card?.id ?? crypto.randomUUID(),
       status: card?.status ?? "Saved",
       ...result.data,
+      followUpDate: result.data.followUpDate || undefined,
     });
   }
 
@@ -73,7 +86,10 @@ export function CardForm({
               {name === "notes" ? (
                 <textarea rows={3} {...props} />
               ) : (
-                <input type="text" {...props} />
+                <input
+                  type={name === "followUpDate" ? "date" : "text"}
+                  {...props}
+                />
               )}
               {error && (
                 <p

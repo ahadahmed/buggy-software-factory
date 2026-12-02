@@ -85,6 +85,20 @@ describe("LocalStorageCardStore", () => {
     expect(await store.listCards()).toEqual([card()]);
   });
 
+  it("loads version 1 data, which has no follow-up date", async () => {
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ version: 1, cards: [card()] }),
+    );
+    expect(await store.listCards()).toEqual([card()]);
+    expect(migrate({ version: 1, cards: [card()] })?.version).toBe(2);
+  });
+
+  it("keeps a follow-up date", async () => {
+    await store.saveCard(card({ followUpDate: "2026-06-14" }));
+    expect((await store.getCard("1"))?.followUpDate).toBe("2026-06-14");
+  });
+
   it("shows an empty board for corrupt JSON", async () => {
     window.localStorage.setItem(STORAGE_KEY, "{not json");
     expect(await store.listCards()).toEqual([]);

@@ -8,8 +8,15 @@ function field(value: string): string {
 
 export function toCsv(cards: Card[]): string {
   const rows = [
-    ["Company", "Role", "Status", "Link", "Notes"],
-    ...cards.map((c) => [c.company, c.role, c.status, c.link, c.notes]),
+    ["Company", "Role", "Status", "Link", "Notes", "Follow-up date"],
+    ...cards.map((c) => [
+      c.company,
+      c.role,
+      c.status,
+      c.link,
+      c.notes,
+      c.followUpDate ?? "",
+    ]),
   ];
   return rows.map((row) => `${row.map(field).join(",")}\r\n`).join("");
 }
