@@ -4,6 +4,7 @@
 
 | Issue | Time spent | Iterations until tests pass | Reviewer findings (real / false) | Manual fixes |
 |---|---|---|---|---|
+| #16 | not measured | 2 (one existing schema test needed the new field; then 89 passed; 90 after the review fix) | 1 real / 0 false (plus 2 minor notes) | 0 |
 | #15 | not measured | 1 (79 unit tests and 8 end-to-end tests passed after first implementation) | 1 real / 0 false | 0 |
 | #14 | not measured | not recorded (71 unit tests passed before review; 73 after the review fixes) | 2 real / 0 false | 0 |
 | #38 | not measured | 1 (6 end-to-end tests passed first time) | 1 real / 0 false | 0 |
@@ -135,6 +136,13 @@ One entry per feature, five lines.
 - I had to correct: asked why a permission prompt still appeared after the restart (EnterWorktree on a sibling folder).
 - Changed in the workflow because of it: no more EnterWorktree; work in the new folder by full path.
 - Would do differently: test the filtered case with the first export tests.
+
+### #16 Follow-up date and overdue badge
+- Asked for: an optional follow-up date, a schema bump with a migration, and an overdue badge for active cards.
+- Claude did: added the field, version 2 migration, date input, badge, and a CSV column. 90 unit tests, lint and 10 Playwright tests passed.
+- I had to correct: nothing from the user. The reviewer found that a half-typed date was silently saved as empty.
+- Changed in the workflow because of it: nothing yet.
+- Would do differently: test invalid input for every new input type.
 
 ## Session record up to 2026-12-02
 

@@ -10,6 +10,7 @@ import {
   type DragEndEvent,
 } from "@dnd-kit/core";
 import { MoveMenu } from "@/components/move-menu";
+import { isOverdue } from "@/lib/overdue";
 import { STATUSES, type Card, type Status } from "@/lib/storage";
 
 // Groups cards by status. Every column is present, even when empty, and the
@@ -39,6 +40,8 @@ type CardActions = {
   onMove?: (id: string, status: Status) => void;
   // The card that was just moved, which takes focus back.
   movedId?: string;
+  // "YYYY-MM-DD". Without it no card is marked overdue.
+  today?: string;
   onEdit?: (card: Card) => void;
   onDelete?: (card: Card) => void;
 };
@@ -47,6 +50,7 @@ function CardItem({
   card,
   onMove,
   movedId,
+  today,
   onEdit,
   onDelete,
 }: { card: Card } & CardActions) {
@@ -80,6 +84,16 @@ function CardItem({
         {card.company}
       </p>
       <p className="text-zinc-600 dark:text-zinc-400">{card.role}</p>
+      {card.followUpDate && (
+        <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
+          <span>Follow up {card.followUpDate}</span>
+          {today && isOverdue(card, today) && (
+            <span className="rounded bg-red-100 px-1.5 py-0.5 font-medium text-red-800 dark:bg-red-950 dark:text-red-200">
+              Overdue
+            </span>
+          )}
+        </p>
+      )}
       <div className="mt-2 flex gap-3 text-xs text-zinc-600 dark:text-zinc-400">
         {onMove && (
           <MoveMenu

@@ -8,6 +8,7 @@ import { filterCards, parseFilter, visibleStatuses } from "@/lib/filter-cards";
 import { CardForm } from "@/components/card-form";
 import { DeleteConfirm } from "@/components/delete-confirm";
 import { ExportButton } from "@/components/export-button";
+import { toIsoDate } from "@/lib/overdue";
 import { getCardStore, type Card, type Status } from "@/lib/storage";
 
 type OpenDialog =
@@ -121,6 +122,7 @@ export function BoardLoader() {
         loading={!cards}
         onMove={moveCard}
         movedId={movedId}
+        today={toIsoDate(new Date())}
         onEdit={(card) => setDialog({ type: "edit", card })}
         onDelete={(card) => setDialog({ type: "delete", card })}
       />

@@ -5,7 +5,7 @@ export const STORAGE_KEY = "job-tracker:cards";
 
 // Current schema version. Bump it when the stored shape changes, and add a
 // matching step to `migrations`.
-export const CURRENT_VERSION = 1;
+export const CURRENT_VERSION = 2;
 
 // migrations[v] turns data at version v into version v + 1.
 // Version 0 is the unversioned shape: either a bare array of cards or an
@@ -19,6 +19,11 @@ const migrations: Array<(raw: unknown) => unknown> = [
     // Not a usable shape: leave it unchanged so `migrate` returns null.
     return raw;
   },
+  // Version 2 added the optional followUpDate, so existing cards are unchanged.
+  (raw) =>
+    raw !== null && typeof raw === "object"
+      ? { ...raw, version: 2 }
+      : raw,
 ];
 
 function emptyData(): StoredData {
