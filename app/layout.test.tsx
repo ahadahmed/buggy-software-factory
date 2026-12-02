@@ -1,5 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { metadata } from "./layout";
+
+// next/font only works under the Next.js compiler.
+vi.mock("next/font/google", () => ({
+  Geist: () => ({ variable: "" }),
+}));
 
 describe("page metadata", () => {
   it("names the app in the title", () => {
