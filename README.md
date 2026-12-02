@@ -47,7 +47,7 @@ flowchart LR
 
 - **Skill:** turns a feature request into a short plan, then tests and code in this repo's style.
 - **Test hook:** runs after each edit, in the checkout that holds the edited file (worktrees included), and blocks when tests fail.
-- **Reviewer subagent:** reads the diff and reports real problems only. It is told not to edit; its tool list does not reliably enforce that (#46). See [how it has performed](docs/reviewer-evaluation.md).
+- **Reviewer subagent:** reads the diff and reports real problems only. A hook limits its shell to `git status`, `git diff` and `git log`. See [how it has performed](docs/reviewer-evaluation.md).
 - **Miss log:** record every time the skill did not trigger, the reviewer missed or invented something, or the hook blocked wrongly.
 
 ## Build order
@@ -164,7 +164,7 @@ Resume story, in this order: the problem (agent output was inconsistent), the sy
 
 ## Claude Code plugin
 
-`plugins/feature-workflow/` packages the feature-workflow skill, a reviewer agent that is instructed not to edit, and a hook that runs `npm test` after source and JSON edits, in the git worktree that holds the file. The hook runs your project's test script, and needs `bash` and Node. The reviewer's limits are instructions plus its tool list; do not rely on them to block shell commands. In another project:
+`plugins/feature-workflow/` packages the feature-workflow skill, a reviewer agent that is instructed not to edit, and a hook that runs `npm test` after source and JSON edits, in the git worktree that holds the file. The hook runs your project's test script, and needs `bash` and Node. A hook limits the reviewer's shell to `git status`, `git diff` and `git log`; this was checked with `--plugin-dir`, not with a marketplace install. In another project:
 
 ```
 /plugin marketplace add ahadahmed/buggy-software-factory

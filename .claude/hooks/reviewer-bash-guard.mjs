@@ -1,5 +1,5 @@
-// PreToolUse hook for Bash that limits the reviewer agent to read-only
-// `git status`, `git diff` and `git log`. Everything not listed here is refused
+// PreToolUse hook for Bash that limits the reviewer agent to `git status`,
+// `git diff` and `git log` (git may still refresh its index). All else is refused
 // with exit 2. With an agent name as argument (the plugin, whose hooks see every
 // session), calls from anyone else pass untouched.
 import { execFileSync } from "node:child_process";
@@ -63,7 +63,7 @@ const options = {
     /^-[SG]/,
     // No configured aliases, and no %G, which runs gpg.
     /^--(pretty|format)=(oneline|short|medium|full|fuller|reference)$/,
-    /^--(pretty|format)=(?!.*%G).*%/,
+    /^--(pretty|format)=(?!.*%[^A-Za-z]*G).*%/,
   ],
 };
 
@@ -82,13 +82,23 @@ function repository(dir) {
   return realpathSync(path.resolve(dir, found));
 }
 
+function sameRepository(dir, cwd) {
+  try {
+    return repository(path.resolve(cwd, dir)) === repository(cwd);
+  } catch {
+    return false;
+  }
+}
+
 function check(command, cwd) {
   const args = words(command);
   if (args.shift() !== "git") block("not a git command");
   if (args[0] === "--no-pager") args.shift();
   if (args[0] === "-C") {
     const [, dir] = args.splice(0, 2);
-    if (!dir || repository(path.resolve(cwd, dir)) !== repository(cwd)) {
+    // The shell expands "~", and git follows a link before applying "..", so
+    // either would make the checked folder differ from the one git uses.
+    if (!dir || dir.startsWith("~") || dir.split("/").includes("..") || !sameRepository(dir, cwd)) {
       block("-C must point into this repository");
     }
   }

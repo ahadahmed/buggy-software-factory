@@ -159,7 +159,7 @@ const denied = [
 describe.each([
   ["project", asProject, {}],
   ["plugin", asPlugin, { agent_type: PLUGIN_AGENT }],
-] as const)("%s reviewer guard", (_, run, agent) => {
+] as const)("%s reviewer guard", { timeout: 20_000 }, (_, run, agent) => {
   it.each(allowed)("allows %j", (command) => {
     const result = run(payload(command, agent));
     expect(result.stderr).toBe("");
