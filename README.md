@@ -155,3 +155,9 @@ Two files, both started in step 10 and updated at the end of every feature:
 Keep numbers per feature in a small table at the top of the learning log: time spent, iterations before tests passed, reviewer findings (real and false), manual fixes. Record them while you work, not afterwards.
 
 Resume story, in this order: the problem (agent output was inconsistent), the system (skill, reviewer, hook, plugin), the evidence (numbers from the logs, before and after a workflow change), and one concrete failure you found and fixed. A named failure with a fix is more credible than a count of features shipped.
+
+## End-to-end tests
+
+- `npm run test:e2e` builds the app and tests it locally in the installed Chrome.
+- To test a deployment, set `VERCEL_AUTOMATION_BYPASS_SECRET` (Vercel: Settings, Deployment Protection, Protection Bypass for Automation) in `.env.local`, then run `BASE_URL=https://buggy-software-factory.vercel.app npm run test:e2e`.
+- `.github/workflows/e2e.yml` runs them after each Vercel deployment. It needs the same secret as a GitHub repository secret and the Vercel Git integration.

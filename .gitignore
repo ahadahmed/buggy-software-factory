@@ -42,3 +42,7 @@ next-env.d.ts
 
 # local database
 local.db
+
+# playwright
+/test-results/
+/playwright-report/
