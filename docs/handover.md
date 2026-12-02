@@ -22,8 +22,7 @@ Last updated: 2026-12-02, at `master` 0da9287 (PR #75). Read this first, then `A
 #50 needed no code: the user turned on `repository_dispatch` events in Vercel. #54 (this file and the README) closes with its own PR.
 
 ## Open issues
-- #17: move storage to Turso with Drizzle. #18 must be decided before it ships.
-- #18: access model for the shared database. **The user's decision.**
+- #17: move storage to Turso with Drizzle. Decided with it: Vercel login only (#18), a second database for previews, end-to-end tests never against production, and an import button for existing browser cards.
 - #19: README, resume wording and public-repo decision. **The user's decision.** The repo is already public; the issue also asks for a history check for secrets and personal data.
 - #20: backlog. Each item gets its own issue before work starts.
 - #57: record of reviewer results. Its card is in Todo.
@@ -75,4 +74,4 @@ Run `gh issue list` for anything newer.
 1. Read this file, `AGENTS.md`, and the last rows of `docs/miss-log.md`.
 2. Check the board: `gh project item-list 3 --owner ahadahmed --limit 100` (the default limit cuts the list off).
 3. Check `git worktree list`, `gh pr list` and `gh run list --branch master`.
-4. Ask the user which open issue to take. #18 must be decided before #17 ships.
+4. Ask the user which open issue to take. #17 waits for #76, which also changes `lib/storage`.
