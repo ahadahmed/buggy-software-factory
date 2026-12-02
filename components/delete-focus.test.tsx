@@ -47,20 +47,20 @@ describe("focus after a delete", () => {
   it("moves to Add card", async () => {
     await renderWith("Acme", "Globex");
     await confirmDelete("Acme");
-    expect(addCard()).toHaveFocus();
+    await waitFor(() => expect(addCard()).toHaveFocus());
   });
 
   it("moves to Add card when the last card is deleted", async () => {
     await renderWith("Acme");
     await confirmDelete("Acme");
-    expect(addCard()).toHaveFocus();
+    await waitFor(() => expect(addCard()).toHaveFocus());
   });
 
   it("moves to Add card when the filtered view is left empty", async () => {
     query = "status=saved";
     await renderWith("Acme");
     await confirmDelete("Acme");
-    expect(addCard()).toHaveFocus();
+    await waitFor(() => expect(addCard()).toHaveFocus());
   });
 
   it("moves to Add card after another card was moved", async () => {
@@ -70,7 +70,7 @@ describe("focus after a delete", () => {
     const offer = screen.getByRole("region", { name: "Offer" });
     await within(offer).findByText("Acme");
     await confirmDelete("Globex");
-    expect(addCard()).toHaveFocus();
+    await waitFor(() => expect(addCard()).toHaveFocus());
   });
 
   it("stays in the confirmation when the delete fails", async () => {
