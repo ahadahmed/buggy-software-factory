@@ -4,6 +4,7 @@
 
 | Issue | Time spent | Iterations until tests pass | Reviewer findings (real / false) | Manual fixes |
 |---|---|---|---|---|
+| #6 | not measured | 1 (50 tests passed after first implementation; rework after review passed 52) | 3 real / 0 false | 0 |
 | #5 | not measured | 1 (38 tests passed first time after implementing; 2 more went red then green for the review fixes) | 2 real / 0 false | 0 |
 | #2 | not measured | 2 (first install failed on peer dependency; second succeeded) | not run | 1 (the peer-dependency bump) |
 | #4 | not measured | 2 test failures before passing | not run | 2 (cleanup, aria name) |
@@ -95,6 +96,13 @@ One entry per feature, five lines.
 - I had to correct: nothing noted from the user; the reviewer found the focus problems.
 - Changed in the workflow because of it: nothing yet.
 - Would do differently: test focus behaviour with the first tests; check that the hook runs in the worktree.
+
+### #6 Move a card between columns
+- Asked for: drag and drop with @dnd-kit/core plus a "Move to..." menu, both calling moveCard.
+- Claude did: implemented both; ran 52 tests, lint, build, and a headless Chrome drag and menu check with reload; reviewer ran.
+- I had to correct: the user asked that board cards be moved by dragging on the board.
+- Changed in the workflow because of it: nothing in the repo yet.
+- Would do differently: run new tests before implementing; avoid select as an action menu.
 
 ### #<issue> <title>
 - Asked for:

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Board } from "@/components/board";
 import { CardForm } from "@/components/card-form";
 import { DeleteConfirm } from "@/components/delete-confirm";
-import { getCardStore, type Card } from "@/lib/storage";
+import { getCardStore, type Card, type Status } from "@/lib/storage";
 
 type OpenDialog =
   | { type: "create" }
@@ -12,10 +12,11 @@ type OpenDialog =
   | { type: "delete"; card: Card };
 
 // Browser-only: reads cards from storage after mount, renders the board, and
-// runs the add, edit and delete dialogs.
+// handles moving cards and the add, edit and delete dialogs.
 export function BoardLoader() {
   const [cards, setCards] = useState<Card[]>([]);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
+  const [movedId, setMovedId] = useState<string>();
 
   useEffect(() => {
     let active = true;
@@ -43,6 +44,13 @@ export function BoardLoader() {
     close();
   }
 
+  // The menu and drag and drop both end up here.
+  async function moveCard(id: string, status: Status) {
+    await getCardStore().moveCard(id, status);
+    setMovedId(id);
+    setCards(await getCardStore().listCards());
+  }
+
   return (
     <>
       <button
@@ -54,6 +62,8 @@ export function BoardLoader() {
       </button>
       <Board
         cards={cards}
+        onMove={moveCard}
+        movedId={movedId}
         onEdit={(card) => setDialog({ type: "edit", card })}
         onDelete={(card) => setDialog({ type: "delete", card })}
       />
