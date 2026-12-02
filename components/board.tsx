@@ -99,6 +99,7 @@ function CardItem({
           <MoveMenu
             label={`Move ${name} to`}
             current={card.status}
+            focusKey={`${card.id}:move`}
             focusOnMount={card.id === movedId}
             onMove={(status) => onMove(card.id, status)}
           />
@@ -106,6 +107,7 @@ function CardItem({
         {onEdit && (
           <button
             type="button"
+            data-focus-key={`${card.id}:edit`}
             aria-label={`Edit ${name}`}
             onClick={() => onEdit(card)}
             className="underline"
@@ -116,6 +118,7 @@ function CardItem({
         {onDelete && (
           <button
             type="button"
+            data-focus-key={`${card.id}:delete`}
             aria-label={`Delete ${name}`}
             onClick={() => onDelete(card)}
             className="underline"

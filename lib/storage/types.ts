@@ -20,6 +20,9 @@ export type Card = {
   followUpDate?: string;
 };
 
+// The fields an edit may change. Moving a card changes its status.
+export type CardEdits = Partial<Omit<Card, "id" | "status">>;
+
 // Shape of the data stored in localStorage at the current schema version.
 export type StoredData = {
   version: number;

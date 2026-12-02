@@ -1,6 +1,16 @@
 import type { CardStore } from "./card-store";
-import { NewerDataError, UnreadableDataError } from "./errors";
-import { STATUSES, type Card, type Status, type StoredData } from "./types";
+import {
+  CardNotFoundError,
+  NewerDataError,
+  UnreadableDataError,
+} from "./errors";
+import {
+  STATUSES,
+  type Card,
+  type CardEdits,
+  type Status,
+  type StoredData,
+} from "./types";
 
 export const STORAGE_KEY = "job-tracker:cards";
 
@@ -144,6 +154,15 @@ export class LocalStorageCardStore implements CardStore {
     this.write(data);
   }
 
+  async updateCard(id: string, edits: CardEdits): Promise<void> {
+    const data = this.read();
+    const card = data.cards.filter(isCard).find((c) => c.id === id);
+    if (!card) throw new CardNotFoundError(`No card with id ${id}`);
+    // An undefined follow-up date is left out of the stored JSON.
+    Object.assign(card, edits);
+    this.write(data);
+  }
+
   async moveCard(id: string, status: Status): Promise<void> {
     const data = this.read();
     const card = data.cards.filter(isCard).find((c) => c.id === id);
@@ -158,5 +177,20 @@ export class LocalStorageCardStore implements CardStore {
     const index = data.cards.findIndex((c) => isCard(c) && c.id === id);
     if (index !== -1) data.cards.splice(index, 1);
     this.write(data);
+  }
+
+  subscribe(listener: () => void): () => void {
+    // The browser sends this only for writes made by other documents.
+    const onStorage = (event: StorageEvent) => {
+      // A null key means the whole storage was cleared.
+      if (
+        event.storageArea === this.storage &&
+        (event.key === STORAGE_KEY || event.key === null)
+      ) {
+        listener();
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   }
 }

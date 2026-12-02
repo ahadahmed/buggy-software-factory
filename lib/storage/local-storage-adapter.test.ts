@@ -1,11 +1,11 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CURRENT_VERSION,
   LocalStorageCardStore,
   STORAGE_KEY,
   migrate,
 } from "./local-storage-adapter";
-import { UnreadableDataError } from "./errors";
+import { CardNotFoundError, UnreadableDataError } from "./errors";
 import type { Card } from "./types";
 
 const card = (overrides: Partial<Card> = {}): Card => ({
@@ -122,6 +122,7 @@ describe("LocalStorageCardStore", () => {
       () => store.saveCard(card()),
       () => store.moveCard("1", "Offer"),
       () => store.deleteCard("1"),
+      () => store.updateCard("1", { role: "Lead" }),
     ]) {
       await expect(call()).rejects.toThrow(UnreadableDataError);
     }
@@ -214,5 +215,63 @@ describe("cards that share an id", () => {
     await store.saveCard(card({ company: "Initech" }));
     await store.deleteCard("1");
     expect((await store.listCards()).map((c) => c.company)).toEqual(["Globex"]);
+  });
+});
+
+describe("updateCard", () => {
+  const store = () => new LocalStorageCardStore(window.localStorage);
+  const raw = () => window.localStorage.getItem(STORAGE_KEY);
+
+  beforeEach(() => window.localStorage.clear());
+
+  it("changes only the given fields of the stored card", async () => {
+    const stored = { ...card({ status: "Offer", notes: "call" }), salary: "1" };
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ version: CURRENT_VERSION, cards: [stored] }),
+    );
+    await store().updateCard("1", { role: "Lead" });
+    expect(await store().getCard("1")).toEqual({ ...stored, role: "Lead" });
+  });
+
+  it("removes a follow-up date that was cleared", async () => {
+    await store().saveCard(card({ followUpDate: "2026-06-14" }));
+    await store().updateCard("1", { followUpDate: undefined });
+    expect(await store().getCard("1")).toEqual(card());
+  });
+
+  it("does not create a card that is gone", async () => {
+    await store().saveCard(card({ id: "2" }));
+    const before = raw();
+    await expect(store().updateCard("1", {})).rejects.toThrow(
+      CardNotFoundError,
+    );
+    expect(raw()).toBe(before);
+  });
+});
+
+describe("subscribe", () => {
+  const fire = (init: StorageEventInit) =>
+    window.dispatchEvent(new StorageEvent("storage", init));
+
+  it("reports changes to the cards, including a clear, until stopped", () => {
+    const listener = vi.fn();
+    const stop = new LocalStorageCardStore(window.localStorage).subscribe(
+      listener,
+    );
+    const storageArea = window.localStorage;
+
+    fire({ key: STORAGE_KEY, storageArea });
+    fire({ key: null, storageArea });
+    expect(listener).toHaveBeenCalledTimes(2);
+
+    fire({ key: "other", storageArea });
+    fire({ key: STORAGE_KEY, storageArea: window.sessionStorage });
+    fire({ key: null, storageArea: window.sessionStorage });
+    expect(listener).toHaveBeenCalledTimes(2);
+
+    stop();
+    fire({ key: STORAGE_KEY, storageArea });
+    expect(listener).toHaveBeenCalledTimes(2);
   });
 });
