@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Reviews a change (the git diff and new, untracked files) for real problems (bugs, failure paths, missing tests, convention breaks, Next.js misuse). Instructed not to edit files; a hook limits its shell to git status, diff and log. Use after a change passes npm test, before a commit or pull request.
+description: Reviews a change (the git diff and new, untracked files) for real problems (bugs, failure paths, missing tests, convention breaks, Next.js misuse). Instructed not to edit files; in a trusted folder a hook limits its shell to git status, diff and log. Use after a change passes npm test, before a commit or pull request.
 tools: Read, Grep, Glob, Bash(git diff:*), Bash(git log:*), Bash(git status:*)
 hooks:
   PreToolUse:
