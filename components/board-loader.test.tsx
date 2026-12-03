@@ -195,4 +195,89 @@ describe("BoardLoader", () => {
     expect(await screen.findByText("Acme")).toBeInTheDocument();
     expect(addCard).toHaveBeenCalledTimes(2);
   });
+
+  // Holds the next call to `name`; the returned function lets it through, or
+  // makes it fail.
+  function hold(name: "addCard" | "deleteCard") {
+    const send = harness.transport[name] as (...a: unknown[]) => Promise<never>;
+    let answer!: (fail?: boolean) => void;
+    const slow = new Promise<boolean | undefined>((resolve) => (answer = resolve));
+    vi.spyOn(harness.transport, name).mockImplementationOnce(
+      async (...args: unknown[]) => {
+        if (await slow) throw new TypeError("Failed to fetch");
+        return send(...args);
+      },
+    );
+    return (fail?: boolean) => act(async () => answer(fail));
+  }
+
+  // Lets the reads that follow a write finish.
+  const settle = () => act(() => new Promise((r) => setTimeout(r, 50)));
+
+  const fillNew = (company: string) => {
+    click("Add card");
+    type("Company", company);
+    type("Role", "Engineer");
+  };
+
+  it("leaves a new form open when a cancelled form's save succeeds", async () => {
+    const answer = hold("addCard");
+    render(<BoardLoader />);
+    fillNew("Acme");
+    click("Save");
+    click("Cancel");
+    fillNew("Globex");
+    await answer();
+
+    expect(await screen.findByText("Acme")).toBeInTheDocument();
+    await settle();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByLabelText("Company")).toHaveValue("Globex");
+  });
+
+  it("shows a cancelled form's failed save on the page, not in the new form", async () => {
+    const answer = hold("addCard");
+    render(<BoardLoader />);
+    fillNew("Acme");
+    click("Save");
+    click("Cancel");
+    fillNew("Globex");
+    await answer(true);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Acme, Engineer: Could not save the card.");
+    expect(screen.getByRole("dialog")).not.toContainElement(alert);
+    // It is still there once the new form is gone.
+    click("Cancel");
+    expect(screen.getByRole("alert")).toHaveTextContent("Acme, Engineer");
+    // And goes when the next change is started.
+    click("Add card");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it.each([
+    ["succeeds", false],
+    ["fails", true],
+  ])("leaves a new form alone when a cancelled delete %s", async (_, fail) => {
+    await seed();
+    const answer = hold("deleteCard");
+    render(<BoardLoader />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Delete Acme, Engineer" }),
+    );
+    click("Delete");
+    click("Cancel");
+    fillNew("Globex");
+    await answer(fail);
+    await settle();
+
+    const dialog = screen.getByRole("dialog");
+    expect(screen.getByLabelText("Company")).toHaveValue("Globex");
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+    if (fail) {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Acme, Engineer: Could not delete the card.",
+      );
+    }
+  });
 });

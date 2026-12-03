@@ -218,6 +218,52 @@ describe("Restore backup", () => {
     );
   });
 
+  it("cannot be cancelled while the restore is running", async () => {
+    const send = harness.transport.applyRestore;
+    let answer!: () => void;
+    const slow = new Promise<void>((resolve) => (answer = resolve));
+    vi.spyOn(harness.transport, "applyRestore").mockImplementation(
+      async (text, snapshot) => {
+        await slow;
+        return send(text, snapshot);
+      },
+    );
+    render(<BoardLoader />);
+    await screen.findByRole("button", { name: "Add your first card" });
+    chooseFile(backupOf([card()]));
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Restore" }));
+    const cancel = within(dialog).getByRole("button", { name: "Cancel" });
+    fireEvent.click(cancel);
+    fireEvent.keyDown(dialog, { key: "Escape" });
+
+    expect(screen.getByRole("alertdialog")).toBe(dialog);
+    expect(cancel).toHaveAttribute("aria-disabled", "true");
+    await act(async () => answer());
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  });
+
+  it("can be tried again after the restore fails", async () => {
+    const applyRestore = vi
+      .spyOn(harness.transport, "applyRestore")
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    render(<BoardLoader />);
+    await screen.findByRole("button", { name: "Add your first card" });
+    chooseFile(backupOf([card()]));
+    const dialog = await screen.findByRole("alertdialog");
+    const restore = within(dialog).getByRole("button", { name: "Restore" });
+    fireEvent.click(restore);
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Could not restore the backup.",
+    );
+    expect(restore).toHaveAttribute("aria-disabled", "false");
+    fireEvent.click(restore);
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(applyRestore).toHaveBeenCalledTimes(2);
+    expect(await getCardStore().listCards()).toHaveLength(1);
+  });
+
   it("says what it replaces, and changes nothing when cancelled", async () => {
     await getCardStore().addCard(card());
     await insertRow("bad", "Ghosted");

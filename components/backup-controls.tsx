@@ -187,6 +187,12 @@ export function BackupControls({
     }
   }
 
+  // A write cannot be called back, so the dialog stays until it answers.
+  function cancel() {
+    if (writing.current) return;
+    setPending(null);
+  }
+
   const button =
     "rounded-md border border-zinc-300 px-3 py-1.5 text-sm text-zinc-900 dark:border-zinc-700 dark:text-zinc-50";
 
@@ -238,7 +244,7 @@ export function BackupControls({
               : "Restore backup?"
           }
           role="alertdialog"
-          onClose={() => setPending(null)}
+          onClose={cancel}
         >
           {describePlan(pending).map((line) => (
             <p key={line} className="mb-2 text-sm">
@@ -256,8 +262,9 @@ export function BackupControls({
           <div className="mt-4 flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setPending(null)}
-              className="rounded-md px-3 py-1.5 text-sm"
+              aria-disabled={busy}
+              onClick={cancel}
+              className="rounded-md px-3 py-1.5 text-sm aria-disabled:opacity-50"
             >
               Cancel
             </button>
