@@ -48,6 +48,7 @@ Run `gh issue list` for anything newer.
 - Claude merges its own PRs and continues without stopping, unless something needs the user.
 - Writing work (docs, logs, PR text) goes to a Haiku subagent at low effort; check its output. Code, tests and workflow files stay on the main model.
 - Temporary files go to the session scratchpad, not `/tmp`.
+- A subagent that starts a server uses a random port in 25000 to 25050 (`E2E_PORT` for end-to-end tests), stops it when done, and the caller checks that nothing is left listening.
 - Check a URL before saying access is protected.
 - **Never change Vercel settings or account access from Claude.**
 - **No email addresses, personal information or local home paths in any file in the repo** (user instruction, 2026-12-03). `example.com` test addresses are fine.
