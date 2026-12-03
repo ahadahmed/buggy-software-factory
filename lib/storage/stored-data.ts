@@ -1,8 +1,11 @@
 import { NewerDataError } from "./errors";
 import { STATUSES, type Card, type StoredData } from "./types";
 
-// Current schema version. Bump it when the stored shape changes, and add a
-// matching step to `migrations`.
+// Current version of the card format: in backup files, in browser storage from
+// before the database, and in the database's meta.data_version. Bump it only
+// for a change older versions must not write through (they then refuse every
+// change), add a matching step to `migrations`, and add a Drizzle migration
+// that sets meta.data_version to it. Additive database changes need no bump.
 export const CURRENT_VERSION = 2;
 
 // migrations[v] turns data at version v into version v + 1.

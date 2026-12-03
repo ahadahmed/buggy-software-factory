@@ -2,52 +2,41 @@
 
 import { useRef, useState, type ChangeEvent } from "react";
 import { Dialog } from "@/components/dialog";
+import { saveFile } from "@/components/save-file";
 import { toIsoDate } from "@/lib/overdue";
 import {
   DataChangedError,
   getCardStore,
   InvalidBackupError,
+  NewerDataError,
   type RestorePlan,
 } from "@/lib/storage";
 
 const count = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
+const NEWER =
+  "The saved cards were written by a newer version of this app, and a restore would overwrite them. Nothing was changed. Reload the page.";
+
 // A restore waiting for the user to confirm it. No file name means a reset to
 // an empty board.
 type Pending = { plan: RestorePlan; fileName?: string };
 
-function saveFile(text: string, name: string, type: string) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  // Revoked on the next task, so the browser has started the download.
-  setTimeout(() => URL.revokeObjectURL(url));
-}
-
 // What a pending restore replaces, in words.
 function describePlan({ plan, fileName }: Pending): string[] {
   const { current } = plan;
-  const recover = plan.newer
-    ? " Reloading the page may load that version and recover it."
-    : "";
-  const whose = plan.newer
-    ? "which a newer version of this app wrote"
-    : "which this app cannot read";
   const backUp = " Download a backup first if you may need it.";
   if (fileName === undefined) {
     return [
       current
-        ? `The ${count(current.cards + current.unreadable, "saved entry", "saved entries")} in this browser will be deleted.`
-        : `Your saved data, ${whose}, will be deleted.${recover}${backUp}`,
+        ? `The ${count(current.cards + current.unreadable, "saved entry", "saved entries")} on the shared board will be deleted.`
+        : `The saved data, which this app cannot read, will be deleted.${backUp}`,
       "This cannot be undone.",
     ];
   }
-  let replaces = `They replace your saved data, ${whose}.${recover}${backUp}`;
+  let replaces = `They replace the saved data, which this app cannot read.${backUp}`;
   if (current) {
-    replaces = `They replace the ${count(current.cards, "card", "cards")} saved in this browser`;
+    replaces = `They replace the ${count(current.cards, "card", "cards")} on the shared board`;
     if (current.unreadable > 0) {
       replaces += ` and ${count(current.unreadable, "saved entry", "saved entries")} that could not be read`;
     }
@@ -61,7 +50,8 @@ function describePlan({ plan, fileName }: Pending): string[] {
 }
 
 // Downloads everything stored as a file, and restores such a file after the
-// user confirms what it replaces. Restoring and starting an empty board are
+// user confirms what it replaces. The board is shared by every browser, so a
+// restore replaces it for everyone. Restoring and starting an empty board are
 // also the way back from stored data that cannot be read.
 export function BackupControls({
   canReset,
@@ -102,9 +92,7 @@ export function BackupControls({
         );
       }
     } catch {
-      setError(
-        "Could not download a backup. Check that this browser allows site storage.",
-      );
+      setError("Could not download a backup. Check your connection.");
     }
   }
 
@@ -130,7 +118,9 @@ export function BackupControls({
       setError(
         failure instanceof InvalidBackupError
           ? `Could not restore ${file.name}. ${failure.message} Nothing was changed.`
-          : "Could not restore the backup. Check that this browser allows site storage. Nothing was changed.",
+          : failure instanceof NewerDataError
+            ? NEWER
+            : "Could not restore the backup. Check your connection. Nothing was changed.",
       );
     }
   }
@@ -139,9 +129,11 @@ export function BackupControls({
     start();
     try {
       setPending({ plan: await getCardStore().planReset() });
-    } catch {
+    } catch (failure) {
       setError(
-        "Could not start an empty board. Check that this browser allows site storage. Nothing was changed.",
+        failure instanceof NewerDataError
+          ? NEWER
+          : "Could not start an empty board. Check your connection. Nothing was changed.",
       );
     }
   }
@@ -155,9 +147,11 @@ export function BackupControls({
       setDialogError(
         failure instanceof DataChangedError
           ? pending.fileName === undefined
-            ? "Your saved cards changed, perhaps in another tab. Nothing was changed. Cancel and try again."
-            : "Your saved cards changed after you chose the file. Nothing was changed. Cancel and choose the file again."
-          : "Could not restore the backup. Browser storage may be full or blocked. Nothing was changed.",
+            ? "The saved cards changed, perhaps in another browser. Nothing was changed. Cancel and try again."
+            : "The saved cards changed after you chose the file, perhaps in another browser. Nothing was changed. Cancel and choose the file again."
+          : failure instanceof NewerDataError
+            ? NEWER
+            : "Could not restore the backup. Check your connection. Nothing was changed.",
       );
       return;
     }

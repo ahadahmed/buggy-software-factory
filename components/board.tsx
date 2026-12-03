@@ -193,7 +193,11 @@ export function Board({
   return (
     // A fixed id keeps server and client markup the same.
     <DndContext id="board" sensors={sensors} onDragEnd={onDragEnd}>
-      <div className="flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2 sm:snap-none">
+      <div
+        aria-busy={!!loading}
+        data-testid="board"
+        className="flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2 sm:snap-none"
+      >
         {statuses.map((status) => (
           <Column
             key={status}

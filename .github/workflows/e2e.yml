@@ -1,7 +1,7 @@
 name: End-to-end tests
 
-# Runs after Vercel reports a successful deployment (needs the Vercel Git
-# integration), or by hand with a deployment URL.
+# Runs after Vercel reports a successful preview deployment (needs the Vercel
+# Git integration), or by hand with a preview deployment URL.
 on:
   repository_dispatch:
     types:
@@ -17,6 +17,10 @@ permissions:
 
 jobs:
   e2e:
+    # Never against production, whose database holds the real cards. The
+    # tests also ask the deployment which database it uses, and stop unless it
+    # is the preview database.
+    if: github.event_name == 'workflow_dispatch' || github.event.client_payload.environment == 'preview'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

@@ -5,13 +5,12 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { BoardLoader } from "@/components/board-loader";
 import { getCardStore } from "@/lib/storage";
+import { withTestCardStore } from "@/test/card-store-harness";
 
-afterEach(() => {
-  window.localStorage.clear();
-});
+const harness = withTestCardStore();
 
 const click = (name: string) =>
   fireEvent.click(screen.getByRole("button", { name }));
@@ -20,7 +19,7 @@ const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 const seed = () =>
-  getCardStore().saveCard({
+  getCardStore().addCard({
     id: "1",
     company: "Acme",
     role: "Engineer",
@@ -81,6 +80,59 @@ describe("BoardLoader", () => {
     await waitFor(() =>
       expect(screen.queryByText("Acme")).not.toBeInTheDocument(),
     );
+    expect(await getCardStore().listCards()).toEqual([]);
+  });
+
+  it("shows a field error, not a connection error, for text over the limit", async () => {
+    render(<BoardLoader />);
+    click("Add card");
+    type("Company", "Acme");
+    type("Role", "Engineer");
+    type("Notes", "x".repeat(20_001));
+    click("Save");
+
+    expect(
+      screen.getByText("Notes must be at most 20,000 characters"),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Notes")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.queryByText(/Check your connection/)).toBeNull();
+    expect(await getCardStore().listCards()).toEqual([]);
+  });
+
+  it("lets a stored card that is over a limit be edited into shape", async () => {
+    // Not something the app writes; a card from before the limits, say.
+    await harness.sql(
+      `INSERT INTO cards VALUES ('1', 'Acme', 'Engineer', '', '${"x".repeat(20_001)}', 'Saved', NULL, 1)`,
+    );
+    render(<BoardLoader />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Edit Acme, Engineer" }),
+    );
+    type("Role", "Lead");
+    click("Save");
+    expect(
+      screen.getByText("Notes must be at most 20,000 characters"),
+    ).toBeInTheDocument();
+
+    type("Notes", "x".repeat(20_000));
+    click("Save");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await getCardStore().listCards()).toEqual([
+      expect.objectContaining({ role: "Lead", notes: "x".repeat(20_000) }),
+    ]);
+  });
+
+  it("deletes a stored card that is over a limit", async () => {
+    await harness.sql(
+      `INSERT INTO cards VALUES ('1', 'Acme', 'Engineer', '', '${"x".repeat(20_001)}', 'Saved', NULL, 1)`,
+    );
+    render(<BoardLoader />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Delete Acme, Engineer" }),
+    );
+    click("Delete");
+    await waitFor(() => expect(screen.queryByText("Acme")).toBeNull());
     expect(await getCardStore().listCards()).toEqual([]);
   });
 });

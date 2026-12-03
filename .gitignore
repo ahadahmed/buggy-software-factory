@@ -40,8 +40,11 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# local database
+# local database, and the one end-to-end runs use
 local.db
+local.db-*
+local-e2e.db
+local-e2e.db-*
 
 # playwright
 /test-results/

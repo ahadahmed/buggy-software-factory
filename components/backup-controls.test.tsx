@@ -8,7 +8,9 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BoardLoader } from "@/components/board-loader";
 import { getCardStore, type Card } from "@/lib/storage";
-import { STORAGE_KEY } from "@/lib/storage/local-storage-adapter";
+import { withTestCardStore } from "@/test/card-store-harness";
+
+const harness = withTestCardStore();
 
 const card = (overrides: Partial<Card> = {}): Card => ({
   id: "1",
@@ -23,7 +25,18 @@ const card = (overrides: Partial<Card> = {}): Card => ({
 const backupOf = (cards: unknown[], version = 2) =>
   JSON.stringify({ app: "job-tracker", version, cards });
 
-const raw = () => window.localStorage.getItem(STORAGE_KEY);
+// Everything stored, to show that a refused change wrote nothing.
+const everything = async () => ({
+  cards: (await harness.database.client.execute("SELECT * FROM cards ORDER BY position")).rows,
+  meta: (await harness.database.client.execute("SELECT * FROM meta")).rows,
+});
+
+const insertRow = (id: string, status: string) =>
+  harness.sql(
+    `INSERT INTO cards VALUES ('${id}', 'Bad Co', 'Dev', '', '', '${status}', NULL, 99)`,
+  );
+const breakVersion = (version = "'x'") =>
+  harness.sql(`UPDATE meta SET data_version = ${version}`);
 
 const click = (name: string) =>
   fireEvent.click(screen.getByRole("button", { name }));
@@ -62,17 +75,13 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  window.localStorage.clear();
-  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
 describe("Download backup", () => {
   it("saves every stored entry as JSON", async () => {
-    window.localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ version: 2, cards: [card(), { id: "bad" }] }),
-    );
+    await getCardStore().addCard(card());
+    await insertRow("bad", "Ghosted");
     render(<BoardLoader />);
     await screen.findByText("Acme");
     click("Download backup");
@@ -82,29 +91,15 @@ describe("Download backup", () => {
     expect(downloaded!.blob.type).toBe("application/json");
     expect(JSON.parse(await downloaded!.blob.text()).cards).toEqual([
       card(),
-      { id: "bad" },
+      expect.objectContaining({ id: "bad", status: "Ghosted" }),
     ]);
     expect(screen.getByRole("status", { name: "Backup notice" })).toHaveTextContent(
       "This backup includes 1 saved entry that could not be read. Restore backup refuses the file until that entry is fixed or removed.",
     );
   });
 
-  it("warns that repeated ids make the backup unrestorable", async () => {
-    window.localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ version: 2, cards: [card(), card({ company: "Globex" })] }),
-    );
-    render(<BoardLoader />);
-    await screen.findByText("Acme");
-    click("Download backup");
-    await waitFor(() => expect(downloaded).toBeDefined());
-    expect(screen.getByRole("status", { name: "Backup notice" })).toHaveTextContent(
-      "includes 1 saved entry that could not be read",
-    );
-  });
-
   it("gives no warning for a backup that restores", async () => {
-    await getCardStore().saveCard(card());
+    await getCardStore().addCard(card());
     render(<BoardLoader />);
     await screen.findByText("Acme");
     click("Download backup");
@@ -112,37 +107,29 @@ describe("Download backup", () => {
     expect(screen.getByRole("status", { name: "Backup notice" })).toBeEmptyDOMElement();
   });
 
-  it("saves unreadable data exactly as stored", async () => {
-    window.localStorage.setItem(STORAGE_KEY, "{not json");
+  it.each([
+    ["unreadable data", "'x'"],
+    ["data from a newer version", "99"],
+  ])("saves %s as the raw rows, and changes nothing", async (_, version) => {
+    await getCardStore().addCard(card());
+    await breakVersion(version);
+    const before = await everything();
     render(<BoardLoader />);
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Download backup",
-    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("Download backup");
     click("Download backup");
 
     await waitFor(() => expect(downloaded).toBeDefined());
     expect(downloaded!.name).toMatch(/^job-cards-raw-\d{4}-\d{2}-\d{2}\.txt$/);
-    expect(await downloaded!.blob.text()).toBe("{not json");
-    expect(raw()).toBe("{not json");
+    expect(JSON.parse(await downloaded!.blob.text()).cards).toEqual([
+      expect.objectContaining({ id: "1", company: "Acme" }),
+    ]);
+    expect(await everything()).toEqual(before);
   });
 
-  it("saves data from a newer version exactly as stored", async () => {
-    const text = JSON.stringify({ version: 99, cards: [] });
-    window.localStorage.setItem(STORAGE_KEY, text);
-    render(<BoardLoader />);
-    await screen.findByRole("alert");
-    click("Download backup");
-
-    await waitFor(() => expect(downloaded).toBeDefined());
-    expect(await downloaded!.blob.text()).toBe(text);
-  });
-
-  it("says so when storage cannot be read at all", async () => {
+  it("says so when the server cannot be reached", async () => {
     render(<BoardLoader />);
     await screen.findByRole("button", { name: "Add your first card" });
-    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
-      throw new DOMException("blocked", "SecurityError");
-    });
+    harness.failReads();
     click("Download backup");
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Could not download a backup",
@@ -152,7 +139,7 @@ describe("Download backup", () => {
 });
 
 describe("Restore backup", () => {
-  it("restores the same cards in an empty browser after confirmation", async () => {
+  it("restores the same cards in an empty database after confirmation", async () => {
     const cards = [card(), card({ id: "2", company: "Globex", status: "Offer" })];
     render(<BoardLoader />);
     await screen.findByRole("button", { name: "Add your first card" });
@@ -162,12 +149,12 @@ describe("Restore backup", () => {
       name: "Restore backup?",
     });
     expect(dialog).toHaveTextContent("backup.json has 2 cards.");
-    expect(dialog).toHaveTextContent("They replace the 0 cards saved in this browser.");
-    expect(raw()).toBeNull();
+    expect(dialog).toHaveTextContent("They replace the 0 cards on the shared board.");
+    expect(await getCardStore().listCards()).toEqual([]);
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Restore" }));
     const offer = await screen.findByRole("region", { name: "Offer" });
-    expect(within(offer).getByText("Globex")).toBeInTheDocument();
+    expect(await within(offer).findByText("Globex")).toBeInTheDocument();
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(screen.getByRole("status", { name: "Backup notice" })).toHaveTextContent(
       "Restored 2 cards from backup.json.",
@@ -176,19 +163,22 @@ describe("Restore backup", () => {
   });
 
   it("says what it replaces, and changes nothing when cancelled", async () => {
-    await getCardStore().saveCard(card());
-    const before = raw();
+    await getCardStore().addCard(card());
+    await insertRow("bad", "Ghosted");
+    const before = await everything();
     render(<BoardLoader />);
     await screen.findByText("Acme");
     chooseFile(backupOf([card({ id: "9", company: "Globex" })]));
 
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog).toHaveTextContent("backup.json has 1 card.");
-    expect(dialog).toHaveTextContent("They replace the 1 card saved in this browser.");
+    expect(dialog).toHaveTextContent(
+      "They replace the 1 card on the shared board and 1 saved entry that could not be read.",
+    );
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
 
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(raw()).toBe(before);
+    expect(await everything()).toEqual(before);
     expect(screen.getByText("Acme")).toBeInTheDocument();
   });
 
@@ -203,9 +193,14 @@ describe("Restore backup", () => {
       "Card 2 in the file is not valid",
     ],
     ["repeats an id", backupOf([card(), card()]), "share the id"],
+    [
+      "has a field that is too long",
+      backupOf([card({ notes: "x".repeat(20_001) })]),
+      "Card 1 in the file (Acme, Engineer) has notes longer than 20,000 characters",
+    ],
   ])("changes nothing when the file %s", async (_, text, reason) => {
-    await getCardStore().saveCard(card({ id: "kept", company: "Kept Co" }));
-    const before = raw();
+    await getCardStore().addCard(card({ id: "kept", company: "Kept Co" }));
+    const before = await everything();
     render(<BoardLoader />);
     await screen.findByText("Kept Co");
     chooseFile(text);
@@ -215,29 +210,27 @@ describe("Restore backup", () => {
     expect(alert).toHaveTextContent(reason);
     expect(alert).toHaveTextContent("Nothing was changed.");
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(raw()).toBe(before);
+    expect(await everything()).toEqual(before);
     expect(screen.getByText("Kept Co")).toBeInTheDocument();
   });
 
-  it("changes nothing when storage fails while checking what it replaces", async () => {
+  it("changes nothing when the server fails while checking what it replaces", async () => {
     render(<BoardLoader />);
     await screen.findByRole("button", { name: "Add your first card" });
-    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
-      throw new DOMException("blocked", "SecurityError");
-    });
-    const write = vi.spyOn(Storage.prototype, "setItem");
+    const before = await everything();
+    harness.failWrites();
     chooseFile(backupOf([card()]));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Could not restore the backup. Check that this browser allows site storage. Nothing was changed.",
+      "Could not restore the backup. Check your connection. Nothing was changed.",
     );
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(write).not.toHaveBeenCalled();
+    expect(await everything()).toEqual(before);
   });
 
   it("changes nothing when the file cannot be read", async () => {
-    await getCardStore().saveCard(card());
-    const before = raw();
+    await getCardStore().addCard(card());
+    const before = await everything();
     render(<BoardLoader />);
     await screen.findByText("Acme");
     const file = new File(["x"], "broken.json");
@@ -248,43 +241,41 @@ describe("Restore backup", () => {
       "Could not read broken.json. Nothing was changed.",
     );
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(raw()).toBe(before);
+    expect(await everything()).toEqual(before);
   });
 
   it("changes nothing when the saved cards change before it is confirmed", async () => {
-    await getCardStore().saveCard(card());
+    await getCardStore().addCard(card());
     render(<BoardLoader />);
     await screen.findByText("Acme");
     chooseFile(backupOf([card({ id: "9" })]));
     const dialog = await screen.findByRole("alertdialog");
 
-    // As if another tab saved a card while the dialog was open.
-    await getCardStore().saveCard(card({ id: "2", company: "Globex" }));
-    const changed = raw();
+    // As if another browser added a card while the dialog was open.
+    await harness.database.store.addCard(card({ id: "2", company: "Globex" }));
+    const changed = await everything();
     fireEvent.click(within(dialog).getByRole("button", { name: "Restore" }));
 
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "Your saved cards changed after you chose the file. Nothing was changed.",
+      "The saved cards changed after you chose the file, perhaps in another browser. Nothing was changed.",
     );
-    expect(raw()).toBe(changed);
+    expect(await everything()).toEqual(changed);
   });
 
   it("keeps the dialog open and the data when the write fails", async () => {
-    await getCardStore().saveCard(card());
-    const before = raw();
+    await getCardStore().addCard(card());
+    const before = await everything();
     render(<BoardLoader />);
     await screen.findByText("Acme");
     chooseFile(backupOf([card({ id: "9" })]));
     const dialog = await screen.findByRole("alertdialog");
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new DOMException("full", "QuotaExceededError");
-    });
+    harness.failWrites();
     fireEvent.click(within(dialog).getByRole("button", { name: "Restore" }));
 
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
       "Could not restore the backup",
     );
-    expect(raw()).toBe(before);
+    expect(await everything()).toEqual(before);
   });
 
   it("lets the same file be chosen again", async () => {
@@ -314,40 +305,42 @@ describe("Restore backup", () => {
 
 describe("Recovering an unreadable board", () => {
   it("restores a backup over data it cannot read", async () => {
-    window.localStorage.setItem(STORAGE_KEY, "{not json");
+    await breakVersion();
+    const before = await everything();
     render(<BoardLoader />);
     await screen.findByRole("alert");
     chooseFile(backupOf([card()]));
 
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog).toHaveTextContent(
-      "They replace your saved data, which this app cannot read.",
+      "They replace the saved data, which this app cannot read.",
     );
-    expect(raw()).toBe("{not json");
+    expect(await everything()).toEqual(before);
     fireEvent.click(within(dialog).getByRole("button", { name: "Restore" }));
 
     expect(await screen.findByText("Acme")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add card" })).toBeEnabled();
   });
 
-  it("says a restore replaces data from a newer version, which a reload may recover", async () => {
-    const text = JSON.stringify({ version: 99, cards: [] });
-    window.localStorage.setItem(STORAGE_KEY, text);
+  it("refuses to restore over data from a newer version", async () => {
+    await getCardStore().addCard(card());
+    await breakVersion("99");
+    const before = await everything();
     render(<BoardLoader />);
     await screen.findByRole("alert");
-    chooseFile(backupOf([card()]));
+    chooseFile(backupOf([card({ company: "Globex" })]));
 
-    const dialog = await screen.findByRole("alertdialog");
-    expect(dialog).toHaveTextContent(
-      "They replace your saved data, which a newer version of this app wrote. Reloading the page may load that version and recover it.",
-    );
-    expect(dialog).not.toHaveTextContent("cannot read");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    expect(raw()).toBe(text);
+    expect(
+      await screen.findByText(/a restore would overwrite them. Nothing was changed/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(await everything()).toEqual(before);
   });
 
   it("starts an empty board only after confirmation", async () => {
-    window.localStorage.setItem(STORAGE_KEY, "{not json");
+    await getCardStore().addCard(card());
+    await breakVersion();
+    const before = await everything();
     render(<BoardLoader />);
     await screen.findByRole("alert");
 
@@ -355,7 +348,7 @@ describe("Recovering an unreadable board", () => {
     let dialog = await screen.findByRole("alertdialog", { name: "Start an empty board?" });
     expect(dialog).toHaveTextContent("which this app cannot read, will be deleted");
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    expect(raw()).toBe("{not json");
+    expect(await everything()).toEqual(before);
 
     // A real click focuses the button. It is gone after the reset, so focus
     // must go somewhere usable.
@@ -371,14 +364,15 @@ describe("Recovering an unreadable board", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Add card" })).toHaveFocus(),
     );
-    expect(JSON.parse(raw()!).cards).toEqual([]);
+    expect((await everything()).cards).toEqual([]);
   });
 
   it("offers recovery when the data becomes unreadable after the load", async () => {
-    await getCardStore().saveCard(card());
+    await getCardStore().addCard(card());
     render(<BoardLoader />);
     await screen.findByText("Acme");
-    window.localStorage.setItem(STORAGE_KEY, "null");
+    await breakVersion();
+    const before = await everything();
     click("Move Acme, Engineer to");
     click("Offer");
 
@@ -386,7 +380,7 @@ describe("Recovering an unreadable board", () => {
       await screen.findByRole("button", { name: "Start an empty board" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Saved" })).toBeNull();
-    expect(raw()).toBe("null");
+    expect(await everything()).toEqual(before);
 
     // After a restore, the failed move's message must not come back.
     chooseFile(backupOf([card({ company: "Globex" })]));
@@ -397,10 +391,10 @@ describe("Recovering an unreadable board", () => {
   });
 
   it("drops the failed move's message after starting an empty board", async () => {
-    await getCardStore().saveCard(card());
+    await getCardStore().addCard(card());
     render(<BoardLoader />);
     await screen.findByText("Acme");
-    window.localStorage.setItem(STORAGE_KEY, "null");
+    await breakVersion();
     click("Move Acme, Engineer to");
     click("Offer");
 
@@ -415,46 +409,47 @@ describe("Recovering an unreadable board", () => {
   });
 
   it("says so when an empty board cannot be planned", async () => {
-    window.localStorage.setItem(STORAGE_KEY, "{not json");
+    await breakVersion();
+    const before = await everything();
     render(<BoardLoader />);
     await screen.findByRole("alert");
-    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
-      throw new DOMException("blocked", "SecurityError");
-    });
+    harness.failWrites();
     click("Start an empty board");
 
     expect(
       await screen.findByText(
-        "Could not start an empty board. Check that this browser allows site storage. Nothing was changed.",
+        "Could not start an empty board. Check your connection. Nothing was changed.",
       ),
     ).toHaveAttribute("role", "alert");
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    vi.restoreAllMocks();
-    expect(raw()).toBe("{not json");
+    expect(await everything()).toEqual(before);
   });
 
   it("starts no empty board when the data changed before it is confirmed", async () => {
-    window.localStorage.setItem(STORAGE_KEY, "{not json");
+    await breakVersion();
     render(<BoardLoader />);
     await screen.findByRole("alert");
     click("Start an empty board");
     const dialog = await screen.findByRole("alertdialog");
 
-    // As if another tab wrote while the dialog was open.
-    window.localStorage.setItem(STORAGE_KEY, "{still not json");
+    // As if another browser changed the data while the dialog was open.
+    await breakVersion("'y'");
+    const changed = await everything();
     fireEvent.click(within(dialog).getByRole("button", { name: "Start over" }));
 
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "Your saved cards changed, perhaps in another tab. Nothing was changed.",
+      "The saved cards changed, perhaps in another browser. Nothing was changed.",
     );
-    expect(raw()).toBe("{still not json");
+    expect(await everything()).toEqual(changed);
   });
 
   it.each([
-    ["a readable board", JSON.stringify({ version: 2, cards: [card()] })],
-    ["data from a newer version", JSON.stringify({ version: 99, cards: [] })],
-  ])("offers no empty board for %s", async (_, text) => {
-    window.localStorage.setItem(STORAGE_KEY, text);
+    ["a readable board", async () => {
+      await getCardStore().addCard(card());
+    }],
+    ["data from a newer version", () => breakVersion("99")],
+  ])("offers no empty board for %s", async (_, setUp) => {
+    await setUp();
     render(<BoardLoader />);
     await waitFor(() =>
       expect(

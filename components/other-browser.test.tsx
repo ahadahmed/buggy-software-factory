@@ -1,5 +1,4 @@
 import {
-  act,
   fireEvent,
   render,
   screen,
@@ -9,7 +8,9 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BoardLoader } from "@/components/board-loader";
 import { getCardStore, type Card } from "@/lib/storage";
-import { STORAGE_KEY } from "@/lib/storage/local-storage-adapter";
+import { withTestCardStore } from "@/test/card-store-harness";
+
+const harness = withTestCardStore();
 
 let query = "";
 vi.mock("next/navigation", () => ({
@@ -18,7 +19,6 @@ vi.mock("next/navigation", () => ({
 
 afterEach(() => {
   query = "";
-  window.localStorage.clear();
 });
 
 const card = (company: string): Card => ({
@@ -32,7 +32,7 @@ const card = (company: string): Card => ({
 
 async function renderWith(...companies: string[]) {
   for (const company of companies) {
-    await getCardStore().saveCard(card(company));
+    await getCardStore().addCard(card(company));
   }
   render(<BoardLoader />);
   await screen.findByRole("button", {
@@ -40,26 +40,18 @@ async function renderWith(...companies: string[]) {
   });
 }
 
-// jsdom never fires this for its own window, as a browser would not either.
-async function notify(key: string | null = STORAGE_KEY) {
-  await act(async () => {
-    window.dispatchEvent(
-      new StorageEvent("storage", {
-        key,
-        storageArea: window.localStorage,
-      }),
-    );
-  });
-}
+// The board's next check for changes, as on its timer or on focus.
+const notify = () => harness.poll();
 
-// A change made by another tab, followed by the event this tab receives.
-async function elsewhere(change: () => unknown) {
-  await change();
-  await notify();
-}
+// A change made in another browser, followed by this board's next check.
+const elsewhere = (change: () => unknown) =>
+  harness.elsewhere(() => change());
 
-const store = (data: string) => () =>
-  window.localStorage.setItem(STORAGE_KEY, data);
+// The other browser's view of the server.
+const server = () => harness.database.store;
+const sql = (statement: string) => () => harness.sql(statement);
+const unreadable = sql("UPDATE meta SET data_version = 'x'");
+const readable = sql("UPDATE meta SET data_version = 2");
 
 // fireEvent.click does not focus, so focus first, as a keyboard user would.
 function press(element: HTMLElement) {
@@ -81,7 +73,7 @@ describe("saving an out-of-date edit", () => {
     async (how) => {
       await renderWith("Acme");
       press(button("Edit Acme, Dev"));
-      await getCardStore().moveCard("Acme", "Offer");
+      await server().moveCard("Acme", "Offer", "Saved");
       if (how === "with") await notify();
       type("Role", "Lead");
       press(button("Save"));
@@ -96,7 +88,7 @@ describe("saving an out-of-date edit", () => {
   it("keeps fields that were edited elsewhere and not here", async () => {
     await renderWith("Acme");
     press(button("Edit Acme, Dev"));
-    await getCardStore().saveCard({ ...card("Acme"), notes: "from the other" });
+    await server().updateCard("Acme", { notes: "from the other" }, card("Acme"));
     type("Role", "Lead");
     press(button("Save"));
     await closed();
@@ -111,7 +103,7 @@ describe("saving an out-of-date edit", () => {
     async (how) => {
       await renderWith("Acme", "Globex");
       press(button("Edit Acme, Dev"));
-      await getCardStore().deleteCard("Acme");
+      await server().deleteCard("Acme", card("Acme"));
       if (how === "with") await notify();
       type("Role", "Lead");
       press(button("Save"));
@@ -131,36 +123,38 @@ describe("saving an out-of-date edit", () => {
   );
 });
 
-describe("a change in another tab", () => {
+describe("a change in another browser", () => {
   it("shows a move and a delete", async () => {
     await renderWith("Acme", "Globex");
-    await elsewhere(() => getCardStore().moveCard("Acme", "Offer"));
+    await elsewhere(() => server().moveCard("Acme", "Offer", "Saved"));
     expect(within(column("Offer")).getByText("Acme")).toBeInTheDocument();
-    await elsewhere(() => getCardStore().deleteCard("Globex"));
+    await elsewhere(() => server().deleteCard("Globex", card("Globex")));
     expect(screen.queryByText("Globex")).toBeNull();
   });
 
   it("updates the unreadable count", async () => {
     await renderWith("Acme");
-    await elsewhere(store(JSON.stringify([card("Acme"), { id: "bad" }])));
+    await elsewhere(
+      sql("INSERT INTO cards VALUES ('bad', 'Bad', 'Dev', '', '', 'Ghosted', NULL, 9)"),
+    );
     expect(warning()).toHaveTextContent("could not be read: 1");
-    await elsewhere(store(JSON.stringify([card("Acme")])));
+    await elsewhere(sql("DELETE FROM cards WHERE id = 'bad'"));
     expect(warning()).toBeEmptyDOMElement();
   });
 
   it.each([
-    ["newer", '{"version":99,"cards":[]}', "newer version"],
-    ["unreadable", "{not json", "Nothing was changed"],
-  ])("shows %s data, then recovers", async (_, data, message) => {
+    ["newer", "99", "newer version"],
+    ["unreadable", "'x'", "Nothing was changed"],
+  ])("shows %s data, then recovers", async (_, version, message) => {
     await renderWith("Acme");
     button("Edit Acme, Dev").focus();
-    await elsewhere(store(data));
+    await elsewhere(sql(`UPDATE meta SET data_version = ${version}`));
     expect(screen.getByRole("alert")).toHaveTextContent(message);
     expect(screen.getByRole("alert")).toHaveFocus();
     expect(screen.queryByRole("region", { name: "Saved" })).toBeNull();
     expect(button("Add card")).toBeDisabled();
 
-    await elsewhere(store(JSON.stringify([card("Acme")])));
+    await elsewhere(readable);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(button("Add card")).toBeEnabled();
     expect(button("Add card")).toHaveFocus();
@@ -170,15 +164,14 @@ describe("a change in another tab", () => {
   it("leaves focus on the filter when the data turns unreadable", async () => {
     await renderWith("Acme");
     screen.getByLabelText("Show").focus();
-    await elsewhere(store("{not json"));
+    await elsewhere(unreadable);
     expect(screen.getByLabelText("Show")).toHaveFocus();
   });
 
-  it("empties the board when the data is cleared", async () => {
+  it("empties the board when every card is deleted", async () => {
     await renderWith("Acme");
     button("Export CSV").focus();
-    window.localStorage.clear();
-    await notify(null);
+    await elsewhere(sql("DELETE FROM cards"));
     expect(screen.queryByText("Acme")).toBeNull();
     expect(button("Add your first card")).toBeInTheDocument();
     expect(button("Add card")).toHaveFocus();
@@ -190,15 +183,15 @@ describe("a change in another tab", () => {
       await renderWith("Acme");
       const name = kind === "Move" ? "Move Acme, Dev to" : `${kind} Acme, Dev`;
       button(name).focus();
-      await elsewhere(() => getCardStore().moveCard("Acme", "Offer"));
+      await elsewhere(() => server().moveCard("Acme", "Offer", "Saved"));
       expect(column("Offer")).toContainElement(button(name));
       expect(button(name)).toHaveFocus();
     },
   );
 
   it.each([
-    ["deleted", () => getCardStore().deleteCard("Acme")],
-    ["hidden by the filter", () => getCardStore().moveCard("Acme", "Offer")],
+    ["deleted", () => server().deleteCard("Acme", card("Acme"))],
+    ["hidden by the filter", () => server().moveCard("Acme", "Offer", "Saved")],
   ])("moves focus to Add card when the card is %s", async (_, change) => {
     query = "status=saved";
     await renderWith("Acme", "Globex");
@@ -210,7 +203,7 @@ describe("a change in another tab", () => {
   it("moves focus to Add card when the first-card button goes", async () => {
     await renderWith();
     button("Add your first card").focus();
-    await elsewhere(() => getCardStore().saveCard(card("Acme")));
+    await elsewhere(() => server().addCard(card("Acme")));
     expect(button("Add card")).toHaveFocus();
   });
 
@@ -220,7 +213,7 @@ describe("a change in another tab", () => {
     press(button("Offer"));
     await within(column("Offer")).findByText("Acme");
     (document.activeElement as HTMLElement).blur();
-    await elsewhere(() => getCardStore().moveCard("Acme", "Applied"));
+    await elsewhere(() => server().moveCard("Acme", "Applied", "Offer"));
     expect(document.body).toHaveFocus();
   });
 
@@ -229,7 +222,7 @@ describe("a change in another tab", () => {
     press(button("Edit Acme, Dev"));
     type("Role", "Lead");
     screen.getByLabelText("Role").focus();
-    await elsewhere(() => getCardStore().moveCard("Acme", "Offer"));
+    await elsewhere(() => server().moveCard("Acme", "Offer", "Saved"));
     expect(screen.getByLabelText("Role")).toHaveFocus();
     expect(screen.getByLabelText("Role")).toHaveValue("Lead");
     press(button("Cancel"));
@@ -240,23 +233,40 @@ describe("a change in another tab", () => {
   it("keeps the open form when the data turns unreadable", async () => {
     await renderWith("Acme");
     press(button("Edit Acme, Dev"));
-    await elsewhere(store("{not json"));
+    await elsewhere(unreadable);
     expect(screen.getByLabelText("Company")).toHaveFocus();
     press(button("Save"));
     const dialog = screen.getByRole("dialog");
     expect(await within(dialog).findByText(/Nothing was changed/)).toBeVisible();
     press(button("Cancel"));
     expect(screen.getByRole("alert")).toHaveFocus();
-    expect(window.localStorage.getItem(STORAGE_KEY)).toBe("{not json");
+    const meta = await harness.database.client.execute("SELECT data_version FROM meta");
+    expect(meta.rows[0].data_version).toBe("x");
   });
 
   it("names the card as it is now in the delete confirmation", async () => {
     await renderWith("Acme");
     press(button("Delete Acme, Dev"));
     await elsewhere(() =>
-      getCardStore().saveCard({ ...card("Acme"), role: "Lead" }),
+      server().updateCard("Acme", { role: "Lead" }, card("Acme")),
     );
     expect(screen.getByRole("alertdialog")).toHaveTextContent("Acme, Lead");
+  });
+});
+
+describe("a board that could not reach the server", () => {
+  it("loads the cards on its next check once the server answers", async () => {
+    await getCardStore().addCard(card("Acme"));
+    const read = vi
+      .spyOn(harness.transport, "readBoard")
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    render(<BoardLoader />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load your saved cards");
+
+    await notify();
+    expect(within(column("Saved")).getByText("Acme")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(read).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -265,8 +275,8 @@ describe("repeated failed refreshes", () => {
     await renderWith("Acme");
     press(button("Edit Acme, Dev"));
     screen.getByLabelText("Company").focus();
-    await elsewhere(store("{broken"));
-    await elsewhere(store("{still broken"));
+    await elsewhere(unreadable);
+    await elsewhere(sql("UPDATE meta SET data_version = 'y'"));
     press(button("Save"));
     await screen.findByText(/Nothing was changed/, { selector: "form p" });
     expect(button("Save")).toHaveFocus();

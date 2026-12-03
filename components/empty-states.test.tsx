@@ -5,14 +5,14 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { Board } from "@/components/board";
 import { BoardLoader } from "@/components/board-loader";
 import { getCardStore } from "@/lib/storage";
+import { withTestCardStore } from "@/test/card-store-harness";
 
-afterEach(() => {
-  window.localStorage.clear();
-});
+withTestCardStore();
+
 
 const callToAction = "Add your first card";
 
@@ -66,7 +66,7 @@ describe("empty states", () => {
   });
 
   it("hides the call to action once there is a card", async () => {
-    await getCardStore().saveCard({
+    await getCardStore().addCard({
       id: "1",
       company: "Acme",
       role: "Engineer",

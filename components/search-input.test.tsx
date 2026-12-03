@@ -9,6 +9,7 @@ import { useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BoardLoader } from "@/components/board-loader";
 import { getCardStore, type Card } from "@/lib/storage";
+import { withTestCardStore } from "@/test/card-store-harness";
 
 // Like Next.js, the hook follows pushState, replaceState and Back.
 const listeners = new Set<() => void>();
@@ -36,9 +37,9 @@ beforeEach(() => {
   }
 });
 
+const harness = withTestCardStore();
+
 afterEach(() => {
-  vi.restoreAllMocks();
-  window.localStorage.clear();
   window.history.replaceState(null, "", "/");
 });
 
@@ -50,7 +51,7 @@ const seed = async (
   role: string,
   status: Card["status"] = "Saved",
 ) =>
-  getCardStore().saveCard({
+  getCardStore().addCard({
     id,
     company,
     role,
@@ -228,6 +229,27 @@ describe("search", () => {
       "Changes to Initech were saved, but the search hides it.",
     );
     expect(screen.getByRole("button", { name: "Add card" })).toHaveFocus();
+  });
+
+  it("explains an edit by where the card is now, after a move elsewhere", async () => {
+    await seed("1", "Acme", "Engineer");
+    visit("/?status=saved&q=acme");
+    render(<BoardLoader />);
+    const edit = await screen.findByRole("button", {
+      name: "Edit Acme, Engineer",
+    });
+    fireEvent.click(edit);
+    // Another browser moves the card before this board checks for changes.
+    await harness.database.store.moveCard("1", "Offer", "Saved");
+    fireEvent.change(screen.getByLabelText("Role"), {
+      target: { value: "Lead" },
+    });
+    click("Save");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(notice().textContent).toBe(
+      "Changes to Acme were saved. It is in Offer, which this filter hides.",
+    );
+    expect(screen.queryByText("Acme")).toBeNull();
   });
 
   it("says nothing when the edited card still matches", async () => {

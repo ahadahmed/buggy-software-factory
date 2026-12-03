@@ -1,0 +1,384 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createTestDatabase, type TestDatabase } from "@/test/test-database";
+import {
+  CardChangedError,
+  CardNotFoundError,
+  DataChangedError,
+  InvalidBackupError,
+  NewerDataError,
+  UnreadableDataError,
+} from "../errors";
+import type { Card } from "../types";
+
+const card = (overrides: Partial<Card> = {}): Card => ({
+  id: "1",
+  company: "Acme",
+  role: "Engineer",
+  link: "https://example.com/job",
+  notes: "",
+  status: "Saved",
+  ...overrides,
+});
+
+const backupOf = (cards: unknown[], version = 2) =>
+  JSON.stringify({ version, cards });
+
+let test: TestDatabase;
+beforeEach(async () => {
+  test = await createTestDatabase();
+});
+afterEach(() => test.close());
+
+const store = () => test.store;
+const list = async () => (await store().readBoard()).cards;
+const sql = (statement: string) => test.client.execute(statement);
+// Everything stored, to show that a refused change wrote nothing.
+const everything = async () => ({
+  cards: (await sql("SELECT * FROM cards ORDER BY position")).rows,
+  meta: (await sql("SELECT * FROM meta")).rows,
+});
+const insertRow = (id: string, status: string) =>
+  sql(
+    `INSERT INTO cards VALUES ('${id}', 'Bad Co', 'Dev', '', '', '${status}', NULL, 99)`,
+  );
+
+describe("cards", () => {
+  it("returns no cards when nothing is stored", async () => {
+    expect(await store().readBoard()).toMatchObject({ cards: [], unreadable: 0 });
+  });
+
+  it("adds cards and lists them in the order added", async () => {
+    await store().addCard(card());
+    await store().addCard(card({ id: "2", company: "Globex", followUpDate: "2026-06-14" }));
+    expect(await list()).toEqual([
+      card(),
+      card({ id: "2", company: "Globex", followUpDate: "2026-06-14" }),
+    ]);
+  });
+
+  it("never replaces a stored card with the same id", async () => {
+    await store().addCard(card());
+    await expect(store().addCard(card({ company: "Globex" }))).rejects.toThrow(
+      CardChangedError,
+    );
+    expect(await list()).toEqual([card()]);
+  });
+
+  it("moves a card that is still where the view showed it", async () => {
+    await store().addCard(card());
+    await store().moveCard("1", "Interview", "Saved");
+    expect((await list())[0].status).toBe("Interview");
+  });
+
+  it("does not move a card that was moved elsewhere", async () => {
+    await store().addCard(card({ status: "Offer" }));
+    await expect(store().moveCard("1", "Interview", "Saved")).rejects.toThrow(
+      CardChangedError,
+    );
+    expect((await list())[0].status).toBe("Offer");
+  });
+
+  it("throws when moving a card that does not exist", async () => {
+    await expect(store().moveCard("1", "Interview", "Saved")).rejects.toThrow(
+      CardNotFoundError,
+    );
+    expect(await list()).toEqual([]);
+  });
+
+  it("deletes a card that is as the view showed it", async () => {
+    await store().addCard(card());
+    await store().addCard(card({ id: "2" }));
+    await store().deleteCard("1", card());
+    expect((await list()).map((c) => c.id)).toEqual(["2"]);
+  });
+
+  it.each([
+    ["edited", { role: "Lead" }],
+    ["moved", { status: "Offer" as const }],
+    ["given a follow-up date", { followUpDate: "2026-01-01" }],
+  ])("does not delete a card that was %s elsewhere", async (_, change) => {
+    await store().addCard(card({ ...change }));
+    await expect(store().deleteCard("1", card())).rejects.toThrow(
+      CardChangedError,
+    );
+    expect(await list()).toHaveLength(1);
+  });
+
+  it("accepts deleting a card that is already gone", async () => {
+    await expect(store().deleteCard("1", card())).resolves.toBeTypeOf("string");
+  });
+});
+
+describe("updateCard", () => {
+  it("changes only the given fields", async () => {
+    await store().addCard(card({ status: "Offer", notes: "call" }));
+    await store().updateCard("1", { role: "Lead" }, card({ status: "Offer", notes: "call" }));
+    expect(await list()).toEqual([card({ status: "Offer", notes: "call", role: "Lead" })]);
+  });
+
+  it("keeps changes made elsewhere to other fields", async () => {
+    await store().addCard(card());
+    // Another browser moves the card and changes the notes.
+    await store().moveCard("1", "Offer", "Saved");
+    await store().updateCard("1", { notes: "elsewhere" }, card({ status: "Offer" }));
+    // This view still shows the card as it was.
+    await store().updateCard("1", { role: "Lead" }, card());
+    expect(await list()).toEqual([
+      card({ status: "Offer", notes: "elsewhere", role: "Lead" }),
+    ]);
+  });
+
+  it("refuses to overwrite a field changed elsewhere", async () => {
+    await store().addCard(card());
+    await store().updateCard("1", { role: "Elsewhere" }, card());
+    const before = await everything();
+    await expect(
+      store().updateCard("1", { role: "Here" }, card()),
+    ).rejects.toThrow(CardChangedError);
+    expect(await everything()).toEqual(before);
+  });
+
+  it("sets and removes a follow-up date", async () => {
+    await store().addCard(card());
+    await store().updateCard("1", { followUpDate: "2026-06-14" }, card());
+    expect((await list())[0].followUpDate).toBe("2026-06-14");
+    await store().updateCard(
+      "1",
+      { followUpDate: undefined },
+      card({ followUpDate: "2026-06-14" }),
+    );
+    expect(await list()).toEqual([card()]);
+  });
+
+  it("does not create a card that is gone", async () => {
+    await store().addCard(card({ id: "2" }));
+    const before = await everything();
+    await expect(store().updateCard("1", { role: "Lead" }, card())).rejects.toThrow(
+      CardNotFoundError,
+    );
+    await expect(store().updateCard("1", {}, card())).rejects.toThrow(
+      CardNotFoundError,
+    );
+    expect(await everything()).toEqual(before);
+  });
+});
+
+describe("the change token", () => {
+  it("changes with every change to a card, and not on reads", async () => {
+    const tokens = [await store().token()];
+    tokens.push(await store().addCard(card()));
+    expect(await store().token()).toBe(tokens[1]);
+    tokens.push(await store().moveCard("1", "Offer", "Saved"));
+    tokens.push(await store().updateCard("1", { role: "Lead" }, card({ status: "Offer" })));
+    tokens.push(await store().deleteCard("1", card({ status: "Offer", role: "Lead" })));
+    expect(new Set(tokens).size).toBe(5);
+    expect((await store().readBoard()).token).toBe(tokens[4]);
+  });
+});
+
+describe("rows this version cannot show", () => {
+  it("are counted, never listed, and kept through changes", async () => {
+    await store().addCard(card());
+    await insertRow("bad", "Ghosted");
+    expect(await store().readBoard()).toMatchObject({ cards: [card()], unreadable: 1 });
+    await store().addCard(card({ id: "2" }));
+    await store().deleteCard("1", card());
+    expect((await sql("SELECT id FROM cards ORDER BY id")).rows.map((r) => r.id)).toEqual([
+      "2",
+      "bad",
+    ]);
+  });
+
+  it("are not changed by edits, moves or deletes", async () => {
+    await insertRow("bad", "Saved ");
+    const before = await everything();
+    const bad = card({ id: "bad" });
+    await expect(store().updateCard("bad", { role: "x" }, bad)).rejects.toThrow(CardNotFoundError);
+    await expect(store().moveCard("bad", "Offer", "Saved")).rejects.toThrow(CardNotFoundError);
+    await store().deleteCard("bad", bad);
+    await expect(store().addCard(bad)).rejects.toThrow(CardChangedError);
+    expect(await everything()).toEqual(before);
+  });
+});
+
+describe("data this version cannot use", () => {
+  it.each([
+    ["from a newer version", "UPDATE meta SET data_version = 99", NewerDataError],
+    ["with a broken version", "UPDATE meta SET data_version = 'x'", UnreadableDataError],
+    ["without the meta row", "DELETE FROM meta", UnreadableDataError],
+  ])("is refused when %s, and never written", async (_, breakIt, error) => {
+    await store().addCard(card());
+    await sql(breakIt);
+    const before = await everything();
+    await expect(store().readBoard()).rejects.toThrow(error);
+    await expect(store().addCard(card({ id: "2" }))).rejects.toThrow(error);
+    await expect(store().updateCard("1", { role: "x" }, card())).rejects.toThrow(error);
+    await expect(store().moveCard("1", "Offer", "Saved")).rejects.toThrow(error);
+    await expect(store().deleteCard("1", card())).rejects.toThrow(error);
+    await expect(store().importCards([card({ id: "2" })])).rejects.toThrow(error);
+    expect(await everything()).toEqual(before);
+  });
+});
+
+describe("backup and restore", () => {
+  it("exports every stored entry, including ones it cannot show", async () => {
+    await store().addCard(card());
+    await insertRow("bad", "Ghosted");
+    const backup = await store().exportBackup();
+    expect(backup).toMatchObject({ readable: true, unrestorable: 1 });
+    expect(JSON.parse(backup.text)).toMatchObject({
+      app: "job-tracker",
+      version: 2,
+      cards: [card(), { id: "bad", status: "Ghosted" }],
+    });
+  });
+
+  it("exports an empty board when nothing is stored", async () => {
+    const backup = await store().exportBackup();
+    expect(JSON.parse(backup.text).cards).toEqual([]);
+  });
+
+  it.each([
+    ["from a newer version", "UPDATE meta SET data_version = 99"],
+    ["with a broken version", "UPDATE meta SET data_version = 'x'"],
+  ])("exports data %s as raw rows, and changes nothing", async (_, breakIt) => {
+    await store().addCard(card());
+    await sql(breakIt);
+    const before = await everything();
+    const backup = await store().exportBackup();
+    expect(backup.readable).toBe(false);
+    expect(JSON.parse(backup.text).cards).toEqual([
+      expect.objectContaining({ id: "1", company: "Acme" }),
+    ]);
+    expect(await everything()).toEqual(before);
+  });
+
+  it("restores a backup to the same cards in an empty database", async () => {
+    const cards = [card(), card({ id: "2", status: "Offer", followUpDate: "2026-06-14" })];
+    for (const c of cards) await store().addCard(c);
+    const { text } = await store().exportBackup();
+
+    const other = await createTestDatabase();
+    try {
+      const plan = await other.store.planRestore(text);
+      expect(plan.cards).toEqual(cards);
+      expect(plan.current).toEqual({ cards: 0, unreadable: 0 });
+      expect((await other.store.readBoard()).cards).toEqual([]);
+      await other.store.applyRestore(plan.text, plan.snapshot);
+      expect((await other.store.readBoard()).cards).toEqual(cards);
+    } finally {
+      other.close();
+    }
+  });
+
+  it("says what a restore would replace, and writes nothing", async () => {
+    await store().addCard(card());
+    await store().addCard(card({ id: "2" }));
+    await insertRow("bad", "Ghosted");
+    const before = await everything();
+    const plan = await store().planRestore(backupOf([card({ id: "9" })]));
+    expect(plan.current).toEqual({ cards: 2, unreadable: 1 });
+    expect(plan.cards).toEqual([card({ id: "9" })]);
+    expect(await everything()).toEqual(before);
+  });
+
+  it("replaces every stored row on restore, and the token changes", async () => {
+    await store().addCard(card());
+    await insertRow("bad", "Ghosted");
+    const plan = await store().planRestore(backupOf([card({ id: "9" })]));
+    const token = await store().applyRestore(plan.text, plan.snapshot);
+    expect(token).not.toBe(plan.snapshot);
+    expect(await store().readBoard()).toEqual({
+      cards: [card({ id: "9" })],
+      unreadable: 0,
+      token,
+    });
+  });
+
+  it.each([
+    ["text that is not JSON", "{not json"],
+    ["a newer version", backupOf([card()], 99)],
+    ["one invalid card", backupOf([card(), { ...card({ id: "2" }), status: "x" }])],
+    ["two cards with one id", backupOf([card(), card()])],
+  ])("refuses to plan a restore from %s, and changes nothing", async (_, text) => {
+    await store().addCard(card({ id: "kept" }));
+    const before = await everything();
+    await expect(store().planRestore(text)).rejects.toThrow(InvalidBackupError);
+    expect(await everything()).toEqual(before);
+  });
+
+  it("checks the file again when applying, and changes nothing if it fails", async () => {
+    await store().addCard(card({ id: "kept" }));
+    const before = await everything();
+    const plan = await store().planRestore(backupOf([card()]));
+    await expect(store().applyRestore("{not json", plan.snapshot)).rejects.toThrow(
+      InvalidBackupError,
+    );
+    expect(await everything()).toEqual(before);
+  });
+
+  it("refuses to apply when a card changed after planning", async () => {
+    await store().addCard(card({ id: "kept" }));
+    const plan = await store().planRestore(backupOf([card()]));
+    await store().addCard(card({ id: "added elsewhere" }));
+    const changed = await everything();
+    await expect(store().applyRestore(plan.text, plan.snapshot)).rejects.toThrow(
+      DataChangedError,
+    );
+    expect(await everything()).toEqual(changed);
+  });
+
+  it("replaces data with a broken version only through a plan", async () => {
+    await store().addCard(card({ id: "old" }));
+    await sql("UPDATE meta SET data_version = 'x'");
+    const plan = await store().planRestore(backupOf([card()]));
+    expect(plan.current).toBeNull();
+    await store().applyRestore(plan.text, plan.snapshot);
+    expect(await list()).toEqual([card()]);
+  });
+
+  it("repairs a missing meta row through a plan", async () => {
+    await sql("DELETE FROM meta");
+    const plan = await store().planRestore(backupOf([]));
+    expect(plan.current).toBeNull();
+    await store().applyRestore(plan.text, plan.snapshot);
+    expect(await store().readBoard()).toMatchObject({ cards: [], unreadable: 0 });
+  });
+
+  it("never plans or applies a restore over data from a newer version", async () => {
+    await store().addCard(card({ id: "newer" }));
+    const plan = await store().planRestore(backupOf([card()]));
+    await sql("UPDATE meta SET data_version = 99");
+    const before = await everything();
+    await expect(store().planRestore(backupOf([card()]))).rejects.toThrow(NewerDataError);
+    // A plan made before the upgrade also fails.
+    await expect(store().applyRestore(plan.text, plan.snapshot)).rejects.toThrow();
+    expect(await everything()).toEqual(before);
+  });
+
+  it("restores many cards", async () => {
+    const cards = Array.from({ length: 250 }, (_, i) => card({ id: String(i) }));
+    const plan = await store().planRestore(backupOf(cards));
+    await store().applyRestore(plan.text, plan.snapshot);
+    expect(await list()).toEqual(cards);
+  });
+});
+
+describe("importCards", () => {
+  it("copies cards into an empty database", async () => {
+    const cards = [card(), card({ id: "2", status: "Offer" })];
+    await store().importCards(cards);
+    expect(await list()).toEqual(cards);
+  });
+
+  it.each([
+    ["a card", () => store().addCard(card({ id: "9" }))],
+    ["a row it cannot show", () => insertRow("bad", "Ghosted")],
+  ])("refuses when %s is already stored, and changes nothing", async (_, setUp) => {
+    await setUp();
+    const before = await everything();
+    await expect(store().importCards([card()])).rejects.toThrow(DataChangedError);
+    expect(await everything()).toEqual(before);
+  });
+});

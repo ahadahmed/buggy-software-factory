@@ -2,6 +2,9 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BoardLoader } from "@/components/board-loader";
 import { getCardStore } from "@/lib/storage";
+import { withTestCardStore } from "@/test/card-store-harness";
+
+withTestCardStore();
 
 afterEach(() => {
   window.localStorage.clear();
@@ -16,7 +19,7 @@ describe("CSV export", () => {
   });
 
   it("downloads every card as a CSV file", async () => {
-    await getCardStore().saveCard({
+    await getCardStore().addCard({
       id: "1",
       company: "Acmé",
       role: "Engineer",

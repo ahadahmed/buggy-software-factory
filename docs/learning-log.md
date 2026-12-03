@@ -349,3 +349,11 @@ export default defineConfig({
 - I had to correct: nothing from the user.
 - Changed in the workflow because of it: the prompt now asks for the plan and the Next.js guide before code, which it did.
 - Would do differently: ask what happens to a card on every action, not only on add.
+
+## #17 Turso storage (2026-12-03)
+
+- Asked for: move storage to Turso; delegate with model and effort by difficulty.
+- Claude did: asked the access, test-data and old-card questions first; Opus at high effort built it, rebased it, and fixed three review findings.
+- I had to correct: nothing; the user set up both databases, and Vercel branching had to be turned off after a preview failed to provision.
+- Changed in the workflow because of it: none.
+- Would do differently: check the integration's environments and branching options before the first push after adding a database.

@@ -3,6 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Board } from "@/components/board";
 import { BoardLoader } from "@/components/board-loader";
 import { getCardStore, type Card } from "@/lib/storage";
+import { withTestCardStore } from "@/test/card-store-harness";
+
+withTestCardStore();
 
 afterEach(() => {
   window.localStorage.clear();
@@ -37,7 +40,7 @@ describe("follow-up date", () => {
     // Only the clock is faked, so that findBy still works.
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 5, 14, 23, 59));
-    await getCardStore().saveCard(card({ followUpDate: "2026-06-14" }));
+    await getCardStore().addCard(card({ followUpDate: "2026-06-14" }));
     render(<BoardLoader />);
     const edit = await screen.findByRole("button", {
       name: "Edit Acme, Engineer",
@@ -79,7 +82,7 @@ describe("follow-up date", () => {
   });
 
   it("does not save a half-typed date, which reads as empty", async () => {
-    await getCardStore().saveCard(card({ followUpDate: "2026-06-14" }));
+    await getCardStore().addCard(card({ followUpDate: "2026-06-14" }));
     render(<BoardLoader />);
     fireEvent.click(
       await screen.findByRole("button", { name: "Edit Acme, Engineer" }),
