@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BoardLoader } from "@/components/board-loader";
+import { MAX_BACKUP_BYTES } from "@/lib/card-schema";
 import { toIsoDate } from "@/lib/overdue";
 import { getCardStore, type Card } from "@/lib/storage";
 import {
@@ -233,5 +234,44 @@ describe("importing this browser's cards", () => {
     fireEvent.click(screen.getByRole("button", { name: DOWNLOAD }));
     const file = files.get(`job-cards-browser-${TODAY}.json`)!;
     expect(JSON.parse(await file.text()).cards[1].notes).toHaveLength(20_001);
+  });
+
+  // Cards within every field limit that are `bytes` long as sent, in UTF-8.
+  function cardsOfSize(bytes: number): Card[] {
+    const cards = Array.from({ length: 111 }, (_, i) =>
+      card({ id: String(i), notes: "é".repeat(9_000) }),
+    );
+    cards[110].notes = "";
+    const sent = new TextEncoder().encode(JSON.stringify(cards)).length;
+    cards[110].notes = "x".repeat(bytes - sent);
+    return cards;
+  }
+
+  it("says the real limit when the cards are too large to send, and sends nothing", async () => {
+    keepInBrowser(cardsOfSize(MAX_BACKUP_BYTES + 1));
+    const before = browserCopy();
+    await renderBoard();
+    const importCards = vi.spyOn(harness.transport, "importCards");
+    fireEvent.click(await screen.findByRole("button", { name: IMPORT }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "Nothing was imported. This browser's cards are too large to import at once (the limit is about 2,000 KB).",
+    );
+    expect(alert).toHaveTextContent(`Use ${DOWNLOAD}`);
+    expect(alert).not.toHaveTextContent(/connection|Restore backup/);
+    expect(alert).toHaveFocus();
+    expect(importCards).not.toHaveBeenCalled();
+    expect(await getCardStore().listCards()).toEqual([]);
+    expect(browserCopy()).toBe(before);
+  });
+
+  it("imports cards that are exactly at the size limit", async () => {
+    keepInBrowser(cardsOfSize(MAX_BACKUP_BYTES));
+    await renderBoard();
+    fireEvent.click(await screen.findByRole("button", { name: IMPORT }));
+    expect(
+      await screen.findByText(/Imported 111 cards from this browser/),
+    ).toBeInTheDocument();
   });
 });

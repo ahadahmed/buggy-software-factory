@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { saveFile } from "@/components/save-file";
 import {
+  MAX_BACKUP_BYTES,
   MAX_CARDS,
   describeCard,
   lengthProblem,
@@ -35,6 +36,11 @@ function importProblem(cards: Card[]): string | null {
     if (problem) {
       return `Card ${index + 1} in this browser (${describeCard(card)}) has ${problem}, the most the shared board keeps. Shorten ${pronounFor(problem)} in the downloaded file, then use Restore backup.`;
     }
+  }
+  // The import is one server action: the card list as JSON, in UTF-8.
+  const bytes = new TextEncoder().encode(JSON.stringify(cards)).length;
+  if (bytes > MAX_BACKUP_BYTES) {
+    return `This browser's cards are too large to import at once (the limit is about ${(MAX_BACKUP_BYTES / 1000).toLocaleString("en-US")} KB).`;
   }
   return null;
 }
