@@ -197,6 +197,16 @@ async function dragTo(page: Page, name: string, status: string) {
   await page.mouse.down();
   await page.mouse.move(to.x + to.width / 2, to.y + 40, { steps: 10 });
   await page.mouse.up();
+  // dnd-kit stops every click for 50ms after a drag ends. A local server
+  // answers sooner than that, so wait until a click gets through again.
+  await page.waitForFunction(() => {
+    let through = false;
+    const see = () => (through = true);
+    window.addEventListener("click", see);
+    document.body.click();
+    window.removeEventListener("click", see);
+    return through;
+  });
 }
 
 test("shows a card as moving, and starts no drag, until its move is answered", async ({
