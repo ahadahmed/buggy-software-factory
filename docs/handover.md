@@ -25,7 +25,7 @@ Last updated: 2026-12-03, at `master` 46f099a (PR #90). Read this first, then `A
 
 ## Open issues
 - #85: CSV import. #86: card timeline. Both were waiting for #17 and can start.
-- #19: README, resume wording and public-repo decision. **The user's decision.** The history check (2026-12-03) found no credentials; it found the owner's email in commit metadata and a local path in two docs. GitHub secret scanning is off.
+- #19: README, resume wording and public-repo decision. Decided (2026-12-03): the repository stays public as it is; real application data lives only in the database behind Vercel login; the author email in past commit metadata is public and unchanged. The history check found no credentials; local paths remain in earlier commits. GitHub secret scanning is off. A reader following only the README has not been tried.
 - #20: backlog parent; its items are now #76, #84 to #87.
 - #57: record of reviewer results.
 
@@ -50,6 +50,7 @@ Run `gh issue list` for anything newer.
 - Temporary files go to the session scratchpad, not `/tmp`.
 - Check a URL before saying access is protected.
 - **Never change Vercel settings or account access from Claude.**
+- **No email addresses, personal information or local home paths in any file in the repo** (user instruction, 2026-12-03). `example.com` test addresses are fine.
 - **Never commit secrets.** Keep `.env*.local` and `local.db` out of git.
 
 ## Not verified or still open

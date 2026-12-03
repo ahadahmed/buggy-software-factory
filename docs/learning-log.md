@@ -262,9 +262,9 @@ Recorded 2026-12-02. These are the user's prompts from one session, quoted as ty
 | "I'm AFK, go full auto on issues  through merge, following the handover flow." | Implement, review, merge and clean up issue after issue. |
 | "you didn't move the issue to in progress on github board before starting work, do it now" | Board move became a separate, verified step. |
 | "[Image #1] in kanban board it's still in todo column, next time update it by dragging from board" | Saved as a preference. Browser tools were not available, so cards were moved with gh. |
-| "https://buggy-software-factory.vercel.app/, how can we connect playright or browser extension or plugins or  something so that you can test after each deployment" | Led to issue #38, Playwright tests against the deployment. |
+| "[production URL], how can we connect playright or browser extension or plugins or  something so that you can test after each deployment" | Led to issue #38, Playwright tests against the deployment. |
 | "yes, create the issue and write the Playwright tests" | One-line approval of a proposed plan. |
-| "set root permission /Users/ahad/workspace/ so that next time you don't have to ask for permission during creating/deleting new workspace" | Permission rules for the workspace folder, so fewer prompts. |
+| "set root permission [workspace folder] so that next time you don't have to ask for permission during creating/deleting new workspace" | Permission rules for the workspace folder, so fewer prompts. |
 | "yes but compact and restart first" | State saved to memory before the context was cleared. |
 | "continue, but before continue write down docs/learning-log what we did" | Log written before more work. |
 | "why you still asking for permission after restart" (with a screenshot) | Stopped using EnterWorktree, which always prompts for a folder outside .claude/worktrees/. |
@@ -357,3 +357,11 @@ export default defineConfig({
 - I had to correct: nothing; the user set up both databases, and Vercel branching had to be turned off after a preview failed to provision.
 - Changed in the workflow because of it: none.
 - Would do differently: check the integration's environments and branching options before the first push after adding a database.
+
+## #19 README, resume wording and public-repo decision (2026-12-03)
+
+- Asked for: README, resume wording from traceable numbers, record the public-repo decision, no personal data in files.
+- Claude did: rewrote the stale README parts, counted 10 features and 22 reviewer findings, redacted two quoted prompts above, and installed the plugin into an empty configuration directory.
+- I had to correct: asked that no email or personal information go into any document in the repo.
+- Changed in the workflow because of it: the handover now carries that rule.
+- Would do differently: record each feature's reviewer count in the table as it merges; the later ones are only in prose.
