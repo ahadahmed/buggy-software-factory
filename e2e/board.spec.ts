@@ -182,6 +182,60 @@ test("moves a card by dragging", async ({ page }) => {
   await expect(column(page, "Offer").getByText(acme)).toBeVisible();
 });
 
+// The statuses in the open edit dialog's history, oldest first.
+const historyOf = (page: Page) =>
+  page
+    .getByRole("dialog", { name: "Edit card" })
+    .getByRole("list", { name: "Status history" })
+    .locator("[data-status]");
+
+async function dragTo(page: Page, name: string, status: string) {
+  const handle = page.getByRole("button", { name: `Drag ${name}` });
+  const from = (await handle.boundingBox())!;
+  const to = (await column(page, status).boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + 40, { steps: 10 });
+  await page.mouse.up();
+}
+
+test("keeps each card's status history, moved by menu and by drag", async ({
+  page,
+}) => {
+  const acme = named("Acme");
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await addCard(page, acme, "Engineer");
+  await page.getByRole("button", { name: `Move ${acme}, Engineer to` }).click();
+  await page.getByRole("button", { name: "Applied", exact: true }).click();
+  await expect(column(page, "Applied").getByText(acme)).toBeVisible();
+  await dragTo(page, `${acme}, Engineer`, "Interview");
+  await expect(column(page, "Interview").getByText(acme)).toBeVisible();
+
+  const edit = page.getByRole("button", { name: `Edit ${acme}, Engineer` });
+  await edit.click();
+  const statuses = ["Saved", "Applied", "Interview"];
+  await expect(historyOf(page)).toHaveText(statuses);
+  // Keyboard users reach the list between the fields and the buttons. (Tab
+  // from the date field would step through its own parts first.)
+  const cancel = page.getByRole("button", { name: "Cancel" });
+  await cancel.focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(
+    page.getByRole("list", { name: "Status history" }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(edit).toBeFocused();
+
+  await page.reload();
+  await page.getByRole("button", { name: `Edit ${acme}, Engineer` }).click();
+  await expect(historyOf(page)).toHaveText(statuses);
+  await expect(
+    page.getByRole("dialog").locator("time").first(),
+  ).toHaveAttribute("datetime", /^\d{4}-\d{2}-\d{2}T/);
+});
+
 test("filters by status and keeps the filter in the URL", async ({
   page,
 }) => {
@@ -579,6 +633,54 @@ test.describe("on the local database only", () => {
     await expect(column(page, "Offer").getByText("Globex")).toBeVisible();
     await page.reload();
     await expect(column(page, "Offer").getByText("Globex")).toBeVisible();
+    await page.getByRole("button", { name: "Edit Globex, Designer" }).click();
+    await expect(historyOf(page)).toHaveText(["Saved", "Offer"]);
+  });
+
+  // Close to the largest file accepted, to check that the real server takes a
+  // request of that size (experimental.serverActions.bodySizeLimit).
+  test("restores a backup close to the largest accepted", async ({ page }) => {
+    const notes = "x".repeat(19_000);
+    const cards = Array.from({ length: 103 }, (_, i) => ({
+      id: `c${i}`,
+      company: `Company ${i}`,
+      role: "Engineer",
+      link: "",
+      notes,
+      status: "Saved",
+      history: [{ status: "Saved", at: "2026-12-01T09:00:00.000Z" }],
+    }));
+    const text = JSON.stringify({ app: "job-tracker", version: 3, cards }, null, 2);
+    const sent = Buffer.byteLength(JSON.stringify(text));
+    expect(sent).toBeGreaterThan(1_900_000);
+    expect(sent).toBeLessThan(2_000_000);
+
+    await chooseBackup(page, "large.json", Buffer.from(text));
+    const dialog = page.getByRole("alertdialog", { name: "Restore backup?" });
+    await expect(dialog).toContainText("large.json has 103 cards.");
+    await dialog.getByRole("button", { name: "Restore" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(column(page, "Saved").getByRole("listitem")).toHaveCount(103);
+  });
+
+  test("shows no history for a card saved before it, until it moves", async ({
+    page,
+  }) => {
+    // As the card table held it before the history column was added.
+    await localSql(
+      "INSERT INTO cards (id, company, role, link, notes, status, follow_up_date, position) VALUES ('old', 'Acme', 'Engineer', '', '', 'Saved', NULL, 1)",
+    );
+    await page.reload();
+    await page.getByRole("button", { name: "Edit Acme, Engineer" }).click();
+    await expect(
+      page.getByText("No status changes recorded for this card yet."),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await page.getByRole("button", { name: "Move Acme, Engineer to" }).click();
+    await page.getByRole("button", { name: "Offer", exact: true }).click();
+    await expect(column(page, "Offer").getByText("Acme")).toBeVisible();
+    await page.getByRole("button", { name: "Edit Acme, Engineer" }).click();
+    await expect(historyOf(page)).toHaveText(["Offer"]);
   });
 
   test("downloads unreadable data and starts an empty board", async ({

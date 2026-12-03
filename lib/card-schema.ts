@@ -17,6 +17,12 @@ export const MAX_CARDS = 5_000;
 // The largest CSV file an import takes, in bytes as sent to the server.
 export const MAX_CSV_BYTES = 900_000;
 
+// The largest backup file a restore takes, in bytes as sent to the server:
+// the text as a JSON string, in UTF-8. It stays below the server action body
+// limit (experimental.serverActions.bodySizeLimit, "2mb", in next.config.ts),
+// which also carries the change token.
+export const MAX_BACKUP_BYTES = 2_000_000;
+
 type LimitedField = keyof typeof CARD_LIMITS;
 
 const LABELS: Record<LimitedField, string> = {

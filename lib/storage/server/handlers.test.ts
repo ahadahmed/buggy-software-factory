@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createTestDatabase, type TestDatabase } from "@/test/test-database";
+import { createTestDatabase, TEST_TIME, type TestDatabase } from "@/test/test-database";
 import type { Card } from "../types";
+import { MAX_BACKUP_BYTES } from "@/lib/card-schema";
 import { cardHandlers, LIMITS } from "./handlers";
 
 const card = (overrides: Partial<Card> = {}): Card => ({
@@ -46,6 +47,7 @@ describe("addCard", () => {
     ["a bad date", card({ followUpDate: "2026-02-30x" })],
     ["an unknown status", { ...card(), status: "Ghosted" }],
     ["an extra field", { ...card(), admin: true }],
+    ["a history, which only the server writes", { ...card(), history: [] }],
     ["a number for a field", { ...card(), notes: 5 }],
     ["a company that is too long", card({ company: "x".repeat(LIMITS.company + 1) })],
     ["notes that are too long", card({ notes: "x".repeat(LIMITS.notes + 1) })],
@@ -121,6 +123,92 @@ describe("moveCard and deleteCard", () => {
   });
 });
 
+describe("status history", () => {
+  const history = async () => {
+    const board = await handlers.readBoard();
+    if (!board.ok) throw new Error("not read");
+    return board.value.cards[0].history;
+  };
+
+  beforeEach(async () => {
+    await handlers.addCard(card());
+  });
+
+  it("is read with the board and grows with a move", async () => {
+    expect(await history()).toEqual([{ status: "Saved", at: TEST_TIME }]);
+    test.setTime("2026-12-02T10:00:00.000Z");
+    expect(await handlers.moveCard("1", "Offer", "Saved")).toMatchObject({ ok: true });
+    expect(await history()).toEqual([
+      { status: "Saved", at: TEST_TIME },
+      { status: "Offer", at: "2026-12-02T10:00:00.000Z" },
+    ]);
+  });
+
+  it.each([
+    ["with the history the board showed", (shown: Record<string, unknown>) => shown],
+    [
+      "without a history, as tabs opened before it existed send it",
+      (shown: Record<string, unknown>) => {
+        const copy = { ...shown };
+        delete copy.history;
+        return copy;
+      },
+    ],
+  ])("accepts a base card %s for edits and deletes, and ignores it", async (_, base) => {
+    const board = await handlers.readBoard();
+    if (!board.ok) throw new Error("not read");
+    const shown = board.value.cards[0] as Record<string, unknown>;
+    // A history that does not match the stored one changes nothing either.
+    const sent = base({ ...shown, history: [] });
+    expect(await handlers.updateCard("1", { role: "Lead" }, sent)).toMatchObject({ ok: true });
+    expect(await history()).toEqual([{ status: "Saved", at: TEST_TIME }]);
+    expect(await handlers.deleteCard("1", { ...sent, role: "Lead" })).toMatchObject({ ok: true });
+    expect(await rows()).toEqual([]);
+  });
+
+  it("refuses a base card with a history that is not a list of entries", async () => {
+    const before = await rows();
+    for (const history of ["x", [{ status: "Ghosted", at: TEST_TIME }], [5]]) {
+      expect(await handlers.updateCard("1", { role: "Lead" }, { ...card(), history })).toEqual(invalid);
+      expect(await handlers.deleteCard("1", { ...card(), history })).toEqual(invalid);
+    }
+    expect(await rows()).toEqual(before);
+  });
+
+  it("restores the history a backup holds, and refuses one that is not valid", async () => {
+    const entries = [
+      { status: "Saved", at: "2026-11-01T08:00:00.000Z" },
+      { status: "Applied", at: "2026-11-02T08:00:00.000Z" },
+    ];
+    const text = (h: unknown) =>
+      JSON.stringify({ app: "job-tracker", version: 3, cards: [{ ...card({ id: "9", status: "Applied" }), history: h }] });
+    const planned = await handlers.planRestore(text(entries));
+    if (!planned.ok) throw new Error("not planned");
+    expect(await handlers.applyRestore(planned.value.text, planned.value.snapshot)).toMatchObject({ ok: true });
+    expect(await history()).toEqual(entries);
+
+    const before = await rows();
+    expect(await handlers.planRestore(text([{ status: "Saved", at: "later" }]))).toMatchObject({
+      ok: false,
+      error: "invalid-backup",
+    });
+    expect(await rows()).toEqual(before);
+  });
+
+  it("gives cards from a CSV file a first entry, and imported browser cards none", async () => {
+    await handlers.deleteCard("1", card());
+    const file = "Company,Role,Status,Link,Notes,Follow-up date\r\nAcme,Engineer,Offer,,,\r\n";
+    expect(
+      await handlers.importCsv(file, "3f0c6a52-8d0e-4a3b-9c1d-2b7e5f9a1c04", 0),
+    ).toMatchObject({ ok: true });
+    expect(await history()).toEqual([{ status: "Offer", at: TEST_TIME }]);
+
+    await test.client.execute("DELETE FROM cards");
+    expect(await handlers.importCards([card({ status: "Interview" })])).toMatchObject({ ok: true });
+    expect(await history()).toEqual([]);
+  });
+});
+
 describe("restore", () => {
   const backupOf = (cards: unknown[]) =>
     JSON.stringify({ app: "job-tracker", version: 2, cards });
@@ -169,6 +257,17 @@ describe("restore", () => {
       error: "invalid-backup",
       message:
         "Card 2 in the file (Globex, Designer) has notes longer than 20,000 characters, the most this app keeps. Shorten them in the file, then restore it again.",
+    };
+    expect(await handlers.planRestore(text)).toEqual(expected);
+    expect(await handlers.applyRestore(text, "x")).toEqual(expected);
+  });
+
+  it("refuses a file larger than a restore takes, with the reason", async () => {
+    const text = backupOf([card({ notes: "x".repeat(LIMITS.notes) })]).padEnd(MAX_BACKUP_BYTES + 1);
+    const expected = {
+      ok: false,
+      error: "invalid-backup",
+      message: expect.stringContaining("too large"),
     };
     expect(await handlers.planRestore(text)).toEqual(expected);
     expect(await handlers.applyRestore(text, "x")).toEqual(expected);

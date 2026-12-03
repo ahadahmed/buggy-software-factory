@@ -20,6 +20,15 @@ export type Card = {
   followUpDate?: string;
 };
 
+// One entry of a card's status history: the status it entered, and when, as an
+// ISO 8601 time from the server's clock.
+export type HistoryEntry = { status: Status; at: string };
+
+// A card as stored and shown, with its status history, oldest entry first.
+// The server keeps the history: clients never send it. Cards saved before the
+// history existed start with none.
+export type CardWithHistory = Card & { history: HistoryEntry[] };
+
 // A card that is not stored yet, such as a row of a CSV file.
 export type NewCard = Omit<Card, "id">;
 
@@ -39,7 +48,7 @@ export type CardEdits = Partial<Omit<Card, "id" | "status">>;
 
 // The cards on the board, and a token that changes with any stored change.
 export type BoardData = {
-  cards: Card[];
+  cards: CardWithHistory[];
   // Stored entries that are not valid cards. They are kept, but never listed.
   unreadable: number;
   token: string;
@@ -62,17 +71,21 @@ export type Backup =
       // Entries in the file that restore refuses: not valid cards, or a
       // repeated id. Any of them makes the whole file unrestorable as it is.
       unrestorable: number;
+      // The file is larger than a restore takes (see MAX_BACKUP_BYTES).
+      tooLarge: boolean;
     }
   | { text: string; readable: false };
 
 // What a restore would do. Nothing is written until it is applied.
 export type RestorePlan = {
-  // The cards the restore stores.
-  cards: Card[];
+  // The cards the restore stores, with the history the file holds.
+  cards: CardWithHistory[];
   // What it replaces: counts of stored entries, or null when the stored data
   // cannot be read by this version of the app. Data from a newer version is
-  // never replaced: planning a restore over it fails instead.
-  current: { cards: number; unreadable: number } | null;
+  // never replaced: planning a restore over it fails instead. `historyLost`
+  // counts the cards on the board with history entries the file does not
+  // have for them, such as any recorded history under an older backup.
+  current: { cards: number; unreadable: number; historyLost: number } | null;
   // The backup text. It is checked again when the plan is applied.
   text: string;
   // The change token when the plan was made. Applying stops if it changed.

@@ -1,7 +1,7 @@
 import { asc, sql, type SQL } from "drizzle-orm";
 import type { LibSQLDatabase } from "drizzle-orm/libsql";
 import { MAX_CARDS } from "@/lib/card-schema";
-import { parseBackup, serializeBackup } from "../backup";
+import { backupSizeProblem, parseBackup, serializeBackup } from "../backup";
 import { cards, meta } from "../db/schema";
 import {
   CardChangedError,
@@ -11,13 +11,19 @@ import {
   NewerDataError,
   UnreadableDataError,
 } from "../errors";
-import { CURRENT_VERSION, isCard } from "../stored-data";
+import {
+  DATABASE_VERSION,
+  MAX_HISTORY,
+  isCard,
+} from "../stored-data";
 import {
   STATUSES,
   type Backup,
   type BoardData,
   type Card,
   type CardEdits,
+  type CardWithHistory,
+  type HistoryEntry,
   type NewCard,
   type RestorePlan,
   type Status,
@@ -32,13 +38,24 @@ const FIELDS = ["company", "role", "link", "notes", "followUpDate"] as const;
 
 // SQL true when the stored data is in the format this version writes. Every
 // write includes it, so a write never lands in data a newer version changed.
-const writable = sql`(SELECT ${meta.dataVersion} FROM ${meta} WHERE ${meta.id} = 1) = ${CURRENT_VERSION}`;
+const writable = sql`(SELECT ${meta.dataVersion} FROM ${meta} WHERE ${meta.id} = 1) = ${DATABASE_VERSION}`;
 
-// SQL true for a row this version shows as a card.
+// SQL true for a row this version shows as a card: a known status, and a
+// history that is a JSON list. (The entries are checked when read.)
 const shown = sql`${cards.status} IN (${sql.join(
   STATUSES.map((status) => sql`${status}`),
   sql`, `,
-)})`;
+)}) AND CASE WHEN json_valid(${cards.history}) THEN json_type(${cards.history}) = 'array' ELSE 0 END`;
+
+// The stored history: the parsed list, or the stored text when it is not JSON,
+// so that a backup keeps it as it is.
+function readHistory(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
 
 // Row to stored entry. The entry may not be a valid card.
 function toEntry(row: Row): Record<string, unknown> {
@@ -51,10 +68,11 @@ function toEntry(row: Row): Record<string, unknown> {
     status: row.status,
   };
   if (row.followUpDate !== null) entry.followUpDate = row.followUpDate;
+  entry.history = readHistory(row.history);
   return entry;
 }
 
-function toRow(card: Card, position: number): Row {
+function toRow(card: Card, position: number, history: HistoryEntry[]): Row {
   return {
     id: card.id,
     company: card.company,
@@ -64,6 +82,7 @@ function toRow(card: Card, position: number): Row {
     status: card.status,
     followUpDate: card.followUpDate ?? null,
     position,
+    history: JSON.stringify(history),
   };
 }
 
@@ -112,6 +131,27 @@ const column = {
   followUpDate: cards.followUpDate,
 } as const;
 
+// How many of the stored histories have an entry that the restored card with
+// the same id does not have, or that have entries and no restored card.
+function countHistoryLost(
+  stored: { id: string; history: string }[],
+  restored: CardWithHistory[],
+): number {
+  const key = (entry: unknown) => {
+    const { status, at } = entry as HistoryEntry;
+    return JSON.stringify([status, at]);
+  };
+  const kept = new Map(
+    restored.map((card) => [card.id, new Set(card.history.map(key))]),
+  );
+  return stored.filter(({ id, history }) => {
+    const entries = readHistory(history);
+    if (!Array.isArray(entries) || entries.length === 0) return false;
+    const keep = kept.get(id);
+    return !keep || entries.some((entry) => !keep.has(key(entry)));
+  }).length;
+}
+
 // A change token: differs after any change to the cards or the meta row.
 const tokenOf = (row: MetaRow | undefined) => JSON.stringify(row ?? null);
 
@@ -123,12 +163,12 @@ function checkMeta(row: MetaRow | undefined): void {
       "Stored data cannot be read. Refusing to overwrite it.",
     );
   }
-  if (version > CURRENT_VERSION) {
+  if (version > DATABASE_VERSION) {
     throw new NewerDataError(
-      `Stored data is version ${version}, newer than supported version ${CURRENT_VERSION}. Refusing to overwrite it.`,
+      `Stored data is version ${version}, newer than supported version ${DATABASE_VERSION}. Refusing to overwrite it.`,
     );
   }
-  if (version !== CURRENT_VERSION) {
+  if (version !== DATABASE_VERSION) {
     throw new UnreadableDataError(
       `Stored data is version ${version}, which this version cannot write.`,
     );
@@ -150,9 +190,22 @@ const readable = (entries: Record<string, unknown>[]) =>
  * validated already (see handlers.ts). Every change is one statement or one
  * transaction, and is conditional on what the caller last saw, so a stale view
  * never overwrites a newer change.
+ *
+ * Each card keeps its status history. Adding a card writes the first entry and
+ * a move to another status appends one, in the same statement as the change,
+ * so a refused or failed change records nothing. `now` is the clock for those
+ * entries; tests pass a fixed one.
  */
 export class SqlCardStore {
-  constructor(private readonly db: Database) {}
+  constructor(
+    private readonly db: Database,
+    private readonly now: () => Date = () => new Date(),
+  ) {}
+
+  // A history entry for a change made now.
+  private entry(status: Status): HistoryEntry {
+    return { status, at: this.now().toISOString() };
+  }
 
   private async metaRow(db: Pick<Database, "all"> = this.db) {
     return (await db.all<MetaRow>(readMeta))[0];
@@ -170,7 +223,7 @@ export class SqlCardStore {
     ]);
     checkMeta(metaRows[0]);
     const entries = rows.map(toEntry);
-    const shownCards = readable(entries) as Card[];
+    const shownCards = readable(entries);
     return {
       cards: shownCards,
       unreadable: entries.length - shownCards.length,
@@ -208,15 +261,15 @@ export class SqlCardStore {
     return tokenOf(metaRows[0]);
   }
 
-  // Adds a new card at the end. Never replaces a stored card with the same
-  // id, shown or not: that throws CardChangedError.
+  // Adds a new card at the end, with the first history entry. Never replaces
+  // a stored card with the same id, shown or not: that throws CardChangedError.
   async addCard(card: Card): Promise<string> {
-    const row = toRow(card, 0);
+    const row = toRow(card, 0, [this.entry(card.status)]);
     const taken = new CardChangedError(`A card with id ${card.id} is already stored.`);
     return this.write(
-      sql`INSERT INTO ${cards} (id, company, role, link, notes, status, follow_up_date, position)
+      sql`INSERT INTO ${cards} (id, company, role, link, notes, status, follow_up_date, position, history)
         SELECT ${row.id}, ${row.company}, ${row.role}, ${row.link}, ${row.notes}, ${row.status}, ${row.followUpDate},
-          (SELECT COALESCE(MAX(position), 0) + 1 FROM ${cards})
+          (SELECT COALESCE(MAX(position), 0) + 1 FROM ${cards}), ${row.history}
         WHERE ${writable} AND NOT EXISTS (SELECT 1 FROM ${cards} WHERE id = ${row.id})`,
       card.id,
       { existing: taken, missing: taken },
@@ -251,11 +304,22 @@ export class SqlCardStore {
     });
   }
 
-  // Moves the card, only when it is still in `from`.
+  // Moves the card, only when it is still in `from`, and appends the new status
+  // to its history unless it stays where it was. A full history drops its
+  // oldest entry first.
   async moveCard(id: string, status: Status, from: Status): Promise<string> {
+    const entry = sql`json(${JSON.stringify(this.entry(status))})`;
+    const append =
+      status === from
+        ? sql``
+        : sql`, history = json_insert(
+            CASE WHEN json_array_length(${cards.history}) >= ${MAX_HISTORY}
+              THEN json_remove(${cards.history}, '$[0]')
+              ELSE ${cards.history} END,
+            '$[#]', ${entry})`;
     return this.write(
-      sql`UPDATE ${cards} SET status = ${status}
-        WHERE ${cards.id} = ${id} AND ${cards.status} = ${from} AND ${writable}`,
+      sql`UPDATE ${cards} SET status = ${status}${append}
+        WHERE ${cards.id} = ${id} AND ${cards.status} = ${from} AND ${shown} AND ${writable}`,
       id,
       { existing: changed(), missing: notFound(id) },
     );
@@ -293,10 +357,12 @@ export class SqlCardStore {
       };
     }
     const entries = rows.map(toEntry);
+    const text = serializeBackup(entries);
     return {
       readable: true,
-      text: serializeBackup(entries),
+      text,
       unrestorable: entries.length - readable(entries).length,
+      tooLarge: backupSizeProblem(text) !== null,
     };
   }
 
@@ -304,17 +370,24 @@ export class SqlCardStore {
   // a newer version, which a restore must not overwrite.
   async planRestore(text: string): Promise<RestorePlan> {
     const { cards: restored } = parseBackup(text);
-    const [metaRows, counts] = await this.db.batch([
+    const [metaRows, counts, histories] = await this.db.batch([
       this.db.all<MetaRow>(readMeta),
       this.db.all<{ total: number; shown: number }>(
         sql`SELECT COUNT(*) AS total, COALESCE(SUM(${shown}), 0) AS shown FROM ${cards}`,
+      ),
+      this.db.all<{ id: string; history: string }>(
+        sql`SELECT ${cards.id}, ${cards.history} FROM ${cards} WHERE ${shown}`,
       ),
     ]);
     let current: RestorePlan["current"];
     try {
       checkMeta(metaRows[0]);
       const { total, shown: shownCount } = counts[0];
-      current = { cards: shownCount, unreadable: total - shownCount };
+      current = {
+        cards: shownCount,
+        unreadable: total - shownCount,
+        historyLost: countHistoryLost(histories, restored),
+      };
     } catch (error) {
       if (!(error instanceof UnreadableDataError)) throw error;
       current = null;
@@ -322,8 +395,8 @@ export class SqlCardStore {
     return { cards: restored, current, text, snapshot: tokenOf(metaRows[0]) };
   }
 
-  // Replaces every stored card with the backup, in one transaction, only when
-  // nothing changed since the plan was made.
+  // Replaces every stored card with the backup, with the history it holds, in
+  // one transaction, only when nothing changed since the plan was made.
   async applyRestore(text: string, snapshot: string): Promise<string> {
     const { cards: restored } = parseBackup(text);
     return this.replaceAll(restored, async (row) => {
@@ -355,9 +428,10 @@ export class SqlCardStore {
     return { duplicates: countMatches(names, added) };
   }
 
-  // Adds all the cards at the end in one transaction, or none. Never changes a
-  // stored card. When any of their ids is already stored, this same request ran
-  // before (a repeated click, or a retry after a lost answer): writes nothing.
+  // Adds all the cards at the end in one transaction, or none, each with a
+  // first history entry at this time. Never changes a stored card. When any
+  // of their ids is already stored, this same request ran before (a repeated
+  // click, or a retry after a lost answer): writes nothing.
   // Given `duplicates`, the matches the user confirmed, throws DataChangedError
   // without writing when that is no longer how many cards match.
   async addCards(added: Card[], duplicates?: number): Promise<string> {
@@ -387,16 +461,20 @@ export class SqlCardStore {
       checkRoom(total, added.length);
       await insertRows(
         tx,
-        added.map((card, index) => toRow(card, last + index + 1)),
+        added.map((card, index) =>
+          toRow(card, last + index + 1, [this.entry(card.status)]),
+        ),
       );
       return tokenOf(await this.metaRow(tx));
     });
   }
 
-  // Copies cards into an empty database. Throws DataChangedError when any
-  // card, readable or not, is already stored.
+  // Copies cards into an empty database. They were kept before the history
+  // existed, so they start with none. Throws DataChangedError when any card,
+  // readable or not, is already stored.
   async importCards(imported: Card[]): Promise<string> {
-    return this.replaceAll(imported, async (row, tx) => {
+    const cardsWithHistory = imported.map((card) => ({ ...card, history: [] }));
+    return this.replaceAll(cardsWithHistory, async (row, tx) => {
       checkMeta(row);
       const [{ total }] = await tx.all<{ total: number }>(
         sql`SELECT COUNT(*) AS total FROM ${cards}`,
@@ -408,7 +486,7 @@ export class SqlCardStore {
   }
 
   private async replaceAll(
-    replacement: Card[],
+    replacement: CardWithHistory[],
     check: (row: MetaRow | undefined, tx: Pick<Database, "all">) => Promise<void>,
   ): Promise<string> {
     return this.db.transaction(async (tx) => {
@@ -417,13 +495,13 @@ export class SqlCardStore {
       await tx.delete(cards);
       await insertRows(
         tx,
-        replacement.map((card, index) => toRow(card, index + 1)),
+        replacement.map((card, index) => toRow(card, index + 1, card.history)),
       );
       // Also repairs a missing or unreadable meta row. The revision always
       // moves on, so other clients see the change.
       await tx.run(sql`INSERT INTO ${meta} (id, data_version, revision)
-        VALUES (1, ${CURRENT_VERSION}, 1)
-        ON CONFLICT(id) DO UPDATE SET data_version = ${CURRENT_VERSION},
+        VALUES (1, ${DATABASE_VERSION}, 1)
+        ON CONFLICT(id) DO UPDATE SET data_version = ${DATABASE_VERSION},
           revision = CASE WHEN typeof(revision) = 'integer' THEN revision + 1 ELSE 1 END`);
       return tokenOf(await this.metaRow(tx));
     });

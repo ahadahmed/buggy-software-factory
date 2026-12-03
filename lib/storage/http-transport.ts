@@ -35,7 +35,8 @@ export const httpTransport: CardTransport = {
   moveCard: moveCardAction,
   deleteCard: deleteCardAction,
   planRestore: planRestoreAction,
-  applyRestore: applyRestoreAction,
+  // One argument, for large backups (see applyRestoreAction).
+  applyRestore: (text, snapshot) => applyRestoreAction({ text, snapshot }),
   importCards: importCardsAction,
   planCsvImport: planCsvImportAction,
   importCsv: importCsvAction,

@@ -1,10 +1,13 @@
-import { serializeBackup } from "./backup";
+import { backupSizeProblem, serializeBackup } from "./backup";
+import { InvalidBackupError } from "./errors";
 import type { CardStore } from "./card-store";
+import { cardFields } from "./stored-data";
 import { unwrap, type Result } from "./result";
 import type { CardTransport, EditsInput } from "./transport";
 import type {
   Card,
   CardEdits,
+  CardWithHistory,
   CsvImportPlan,
   RestorePlan,
   Status,
@@ -66,16 +69,18 @@ export class RemoteCardStore implements CardStore {
     return { cards, unreadable };
   }
 
-  async listCards(): Promise<Card[]> {
+  async listCards(): Promise<CardWithHistory[]> {
     return (await this.readBoard()).cards;
   }
 
   addCard(card: Card) {
-    return this.write(this.transport.addCard(card));
+    return this.write(this.transport.addCard(cardFields(card)));
   }
 
   updateCard(id: string, edits: CardEdits, base: Card) {
-    return this.write(this.transport.updateCard(id, toInput(edits), base));
+    return this.write(
+      this.transport.updateCard(id, toInput(edits), cardFields(base)),
+    );
   }
 
   moveCard(id: string, status: Status, from: Status) {
@@ -83,7 +88,7 @@ export class RemoteCardStore implements CardStore {
   }
 
   deleteCard(id: string, base: Card) {
-    return this.write(this.transport.deleteCard(id, base));
+    return this.write(this.transport.deleteCard(id, cardFields(base)));
   }
 
   async exportBackup() {
@@ -91,6 +96,9 @@ export class RemoteCardStore implements CardStore {
   }
 
   async planRestore(backup: string): Promise<RestorePlan> {
+    // The server would refuse the request before reading it, with no reason.
+    const tooLarge = backupSizeProblem(backup);
+    if (tooLarge) throw new InvalidBackupError(tooLarge);
     return unwrap(await this.transport.planRestore(backup));
   }
 
@@ -103,7 +111,7 @@ export class RemoteCardStore implements CardStore {
   }
 
   importCards(cards: Card[]) {
-    return this.write(this.transport.importCards(cards));
+    return this.write(this.transport.importCards(cards.map(cardFields)));
   }
 
   async planCsvImport(text: string): Promise<CsvImportPlan> {

@@ -21,7 +21,7 @@ const everything = async () => ({
 });
 
 const insertUnreadable = () =>
-  harness.sql("INSERT INTO cards VALUES ('2', 'Bad', 'Dev', '', '', 'Ghosted', NULL, 9)");
+  harness.sql("INSERT INTO cards VALUES ('2', 'Bad', 'Dev', '', '', 'Ghosted', NULL, 9, '[]')");
 
 function move(to: string) {
   fireEvent.click(screen.getByRole("button", { name: "Move Acme, Dev to" }));

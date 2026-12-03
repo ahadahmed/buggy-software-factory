@@ -57,7 +57,7 @@ To deploy your own copy on Vercel, create two Turso databases, one for Productio
 - A kanban board with five columns: Saved, Applied, Interview, Offer, Rejected.
 - A card holds company, role, posting link, notes and an optional follow-up date. Cards can be added, edited, deleted and moved between columns by drag and drop or a menu.
 - Cards are in a shared SQLite database (Turso with Drizzle ORM), so every browser sees the same board. Changes go through Next.js server actions and reads through GET route handlers, all in `lib/storage`. Cards that earlier versions kept in a browser's `localStorage` can be imported once into an empty board, or downloaded from that browser as a backup file; the browser's copy is left as it is.
-- Features added through the workflow: status filter, CSV export, follow-up date with an overdue badge, JSON backup and restore, a stats header, search by company or role, CSV import.
+- Features added through the workflow: status filter, CSV export, follow-up date with an overdue badge, JSON backup and restore, a stats header, search by company or role, CSV import, a status history per card in its edit dialog.
 
 ## Stack
 

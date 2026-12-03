@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { CardHistory } from "@/components/card-history";
 import { Dialog } from "@/components/dialog";
 import { cardSchema, type CardFields } from "@/lib/card-schema";
-import type { Card, CardEdits } from "@/lib/storage";
+import type { Card, CardEdits, CardWithHistory } from "@/lib/storage";
 
 const FIELDS = [
   { name: "company", label: "Company" },
@@ -16,12 +17,16 @@ const FIELDS = [
 // One form for both create (no card) and edit.
 export function CardForm({
   card,
+  current,
   error: saveError,
   onSave,
   onInvalid,
   onCancel,
 }: {
   card?: Card;
+  // The card as the board last read it, for its status history. Shown when
+  // editing.
+  current?: CardWithHistory;
   // Why the last save failed.
   error?: string;
   // For an edit, `edits` holds only the fields the user changed.
@@ -123,6 +128,9 @@ export function CardForm({
             </div>
           );
         })}
+        {card && current && (
+          <CardHistory history={current.history} status={current.status} />
+        )}
         {saveError && (
           <p role="alert" className="text-sm text-red-600 dark:text-red-400">
             {saveError}

@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MAX_BACKUP_BYTES } from "@/lib/card-schema";
 import { withTestCardStore } from "@/test/card-store-harness";
+import { TEST_TIME } from "@/test/test-database";
 import {
   CardChangedError,
   CardNotFoundError,
@@ -36,9 +38,29 @@ describe("RemoteCardStore", () => {
       card({ followUpDate: "2026-06-14" }),
     );
     await store().moveCard("1", "Offer", "Saved");
-    expect(await store().listCards()).toEqual([card({ role: "Lead", status: "Offer" })]);
+    expect(await store().listCards()).toEqual([
+      {
+        ...card({ role: "Lead", status: "Offer" }),
+        history: [
+          { status: "Saved", at: TEST_TIME },
+          { status: "Offer", at: TEST_TIME },
+        ],
+      },
+    ]);
     await store().deleteCard("1", card({ role: "Lead", status: "Offer" }));
     expect(await store().readBoard()).toEqual({ cards: [], unreadable: 0 });
+  });
+
+  it("sends a card as the board showed it without its history", async () => {
+    await store().addCard(card());
+    const update = vi.spyOn(harness.transport, "updateCard");
+    const remove = vi.spyOn(harness.transport, "deleteCard");
+    const [shown] = await store().listCards();
+    await store().updateCard("1", { role: "Lead" }, shown);
+    await store().deleteCard("1", { ...shown, role: "Lead" });
+    expect(update).toHaveBeenCalledWith("1", { role: "Lead" }, card());
+    expect(remove).toHaveBeenCalledWith("1", card({ role: "Lead" }));
+    expect(await store().listCards()).toEqual([]);
   });
 
   it("turns failure codes back into the errors the board handles", async () => {
@@ -49,6 +71,17 @@ describe("RemoteCardStore", () => {
     await expect(store().planRestore("{not json")).rejects.toThrow(InvalidBackupError);
     await harness.sql("UPDATE meta SET data_version = 99");
     await expect(store().listCards()).rejects.toThrow(NewerDataError);
+  });
+
+  it("refuses a backup too large to send, without sending it", async () => {
+    const send = vi.spyOn(harness.transport, "planRestore");
+    await expect(
+      store().planRestore("x".repeat(MAX_BACKUP_BYTES)),
+    ).rejects.toThrow(InvalidBackupError);
+    await expect(
+      store().planRestore("x".repeat(MAX_BACKUP_BYTES)),
+    ).rejects.toThrow(/too large/);
+    expect(send).not.toHaveBeenCalled();
   });
 
   it("reports an unexpected server failure without detail", async () => {
@@ -64,7 +97,7 @@ describe("RemoteCardStore", () => {
   it("plans and applies a reset to an empty board", async () => {
     await store().addCard(card());
     const plan = await store().planReset();
-    expect(plan.current).toEqual({ cards: 1, unreadable: 0 });
+    expect(plan.current).toEqual({ cards: 1, unreadable: 0, historyLost: 1 });
     await store().applyRestore(plan);
     expect(await store().listCards()).toEqual([]);
   });

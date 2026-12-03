@@ -373,3 +373,11 @@ export default defineConfig({
 - I had to correct: nothing from the user.
 - Changed in the workflow because of it: none.
 - Would do differently: ask for a pending state on every slow step in the first prompt.
+
+## #86 Card timeline (2026-12-03)
+
+- Asked for: complete the remaining tasks with sub-agents.
+- Claude did: Opus at high effort built it; the review found three problems; the version bump was removed so old deployments keep working.
+- I had to correct: nothing from the user.
+- Changed in the workflow because of it: none.
+- Would do differently: require in the first prompt that a migration keeps the previous deployment working.

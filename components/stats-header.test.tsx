@@ -66,7 +66,7 @@ const makeUnreadable = () =>
   harness.sql("UPDATE meta SET data_version = 'x'");
 const addUnreadableRow = () =>
   harness.sql(
-    "INSERT INTO cards VALUES ('bad', 'Bad', 'Dev', '', '', 'Ghosted', NULL, 99)",
+    "INSERT INTO cards VALUES ('bad', 'Bad', 'Dev', '', '', 'Ghosted', NULL, 99, '[]')",
   );
 
 const seed = async (...cards: Card[]) => {

@@ -42,9 +42,15 @@ function describePlan({ plan, fileName }: Pending): string[] {
     }
     replaces += ".";
   }
+  const lost = current?.historyLost ?? 0;
   return [
     `${fileName} has ${count(plan.cards.length, "card", "cards")}.`,
     replaces,
+    ...(lost > 0
+      ? [
+          `Restoring loses the status history recorded for ${count(lost, "card", "cards")} on the board: ${fileName} does not have it.`,
+        ]
+      : []),
     "This cannot be undone.",
   ];
 }
@@ -86,11 +92,18 @@ export function BackupControls({
       }
       saveFile(backup.text, `job-cards-backup-${day}.json`, "application/json");
       const n = backup.unrestorable;
+      const notes: string[] = [];
       if (n > 0) {
-        setNotice(
+        notes.push(
           `This backup includes ${count(n, "saved entry", "saved entries")} that could not be read. Restore backup refuses the file until ${n === 1 ? "that entry is" : "they are"} fixed or removed.`,
         );
       }
+      if (backup.tooLarge) {
+        notes.push(
+          "This backup is larger than Restore backup takes, so it cannot be restored as one file. Keep it as a copy of your cards.",
+        );
+      }
+      setNotice(notes.join(" "));
     } catch {
       setError("Could not download a backup. Check your connection.");
     }
