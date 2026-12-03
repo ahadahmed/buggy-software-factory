@@ -57,6 +57,11 @@ function describe(error: unknown, fallback: string, changed = fallback): string 
     : fallback;
 }
 
+// A dialog is open, including those that other components manage.
+const inDialog = () => !!document.querySelector('[aria-modal="true"]');
+
+const moveKey = (id: string) => `move ${id}`;
+
 // A tab left open past midnight has an old date. Check it again when the tab is
 // shown. Only a new date renders, and focus stays where it is.
 function onTabShown(check: () => void) {
@@ -322,7 +327,7 @@ export function BoardLoader() {
   const save = (card: Card, edits?: CardEdits) =>
     once(dialog, () => saveCard(card, edits));
 
-  async function remove(card: Card) {
+  async function removeCard(card: Card) {
     const failure = "Could not delete the card. Check your connection and try again.";
     const removed = await write(
       () => getCardStore().deleteCard(card.id, shown(card.id) ?? card),
@@ -341,21 +346,36 @@ export function BoardLoader() {
     closeIfOpen(dialog);
   }
 
-  // The menu and drag and drop both end up here.
-  async function moveCard(id: string, status: Status) {
+  const remove = (card: Card) => once(dialog, () => removeCard(card));
+
+  async function sendMove(id: string, status: Status) {
     const card = shown(id);
     if (!card) return;
+    // A message about an earlier change no longer applies.
+    setLateErrors([]);
+    const failure =
+      "Could not move the card. Check your connection, or reload the page to check that the card is still there.";
+    const changed =
+      "This card was moved or changed elsewhere. Nothing was moved. The board now shows where it is.";
     const moved = await write(
       () => getCardStore().moveCard(id, status, card.status),
-      "Could not move the card. Check your connection, or reload the page to check that the card is still there.",
-      "This card was moved or changed elsewhere. Nothing was moved. The board now shows where it is.",
+      failure,
+      changed,
+      // A move starts with no dialog, so one open now is newer.
+      reportFrom(null, card, failure, changed, changed),
     );
     if (!moved) return;
     setMovedId(id);
-    // The card is about to leave the view, so give focus a place to go.
-    if (!statuses.includes(status)) filterSelect.current?.focus();
+    // The card is about to leave the view, so give focus a place to go, unless
+    // a dialog has it.
+    if (!statuses.includes(status) && !inDialog()) filterSelect.current?.focus();
     await refresh();
   }
+
+  // The menu and drag and drop both end up here. Keyed by card: until this move
+  // is read back, another one would start from the column the card has left.
+  const moveCard = (id: string, status: Status) =>
+    once(moveKey(id), () => sendMove(id, status));
 
   return (
     <>
@@ -468,6 +488,7 @@ export function BoardLoader() {
           statuses={statuses}
           loading={!cards}
           onMove={moveCard}
+          isMoving={(id) => running.has(moveKey(id))}
           movedId={movedId}
           today={today}
           onEdit={(card) =>
@@ -496,6 +517,7 @@ export function BoardLoader() {
         <DeleteConfirm
           card={cards?.find((c) => c.id === dialog.card.id) ?? dialog.card}
           error={actionError}
+          deleting={running.has(dialog)}
           onConfirm={() => remove(dialog.card)}
           onCancel={close}
         />

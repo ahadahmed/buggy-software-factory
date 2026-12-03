@@ -6,12 +6,15 @@ import type { Card } from "@/lib/storage";
 export function DeleteConfirm({
   card,
   error,
+  deleting,
   onConfirm,
   onCancel,
 }: {
   card: Card;
   // Why the last delete failed.
   error?: string;
+  // A delete is running. Delete stays focusable, and onConfirm ignores it.
+  deleting?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -35,8 +38,10 @@ export function DeleteConfirm({
         </button>
         <button
           type="button"
+          // aria-disabled, not disabled, so that focus is not lost.
+          aria-disabled={deleting}
           onClick={onConfirm}
-          className="rounded-md bg-red-600 px-3 py-1.5 text-sm text-white"
+          className="rounded-md bg-red-600 px-3 py-1.5 text-sm text-white aria-disabled:opacity-50"
         >
           Delete
         </button>

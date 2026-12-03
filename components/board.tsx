@@ -38,6 +38,8 @@ export function dropMove(
 
 type CardActions = {
   onMove?: (id: string, status: Status) => void;
+  // A move of this card is running, and onMove ignores another.
+  isMoving?: (id: string) => boolean;
   // The card that was just moved, which takes focus back.
   movedId?: string;
   // "YYYY-MM-DD". Without it no card is marked overdue.
@@ -49,6 +51,7 @@ type CardActions = {
 function CardItem({
   card,
   onMove,
+  isMoving,
   movedId,
   today,
   onEdit,
@@ -99,6 +102,7 @@ function CardItem({
           <MoveMenu
             label={`Move ${name} to`}
             current={card.status}
+            moving={isMoving?.(card.id)}
             focusKey={`${card.id}:move`}
             focusOnMount={card.id === movedId}
             onMove={(status) => onMove(card.id, status)}

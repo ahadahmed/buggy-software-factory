@@ -406,4 +406,29 @@ describe("BoardLoader", () => {
 
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   });
+
+  it("deletes once when Delete is clicked twice on a slow connection", async () => {
+    await seed();
+    const answer = hold("deleteCard");
+    const deleteCard = vi.mocked(harness.transport.deleteCard);
+    render(<BoardLoader />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Delete Acme, Engineer" }),
+    );
+    const confirm = screen.getByRole("button", { name: "Delete" });
+    confirm.focus();
+    // Both before the next render.
+    act(() => {
+      confirm.click();
+      confirm.click();
+    });
+
+    expect(confirm).toHaveAttribute("aria-disabled", "true");
+    await waitFor(() => expect(confirm).toHaveFocus());
+    await answer();
+    await settle();
+    expect(deleteCard).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
 });
