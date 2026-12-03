@@ -4,8 +4,9 @@ import {
   screen,
   waitFor,
   within,
+  act,
 } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BoardLoader } from "@/components/board-loader";
 import { getCardStore } from "@/lib/storage";
 import { withTestCardStore } from "@/test/card-store-harness";
@@ -134,5 +135,64 @@ describe("BoardLoader", () => {
     click("Delete");
     await waitFor(() => expect(screen.queryByText("Acme")).toBeNull());
     expect(await getCardStore().listCards()).toEqual([]);
+  });
+
+  it("adds one card when Save is clicked twice on a slow connection", async () => {
+    const send = harness.transport.addCard;
+    let answer!: () => void;
+    const slow = new Promise<void>((resolve) => (answer = resolve));
+    const addCard = vi
+      .spyOn(harness.transport, "addCard")
+      .mockImplementation(async (card) => {
+        await slow;
+        return send(card);
+      });
+    render(<BoardLoader />);
+    click("Add card");
+    type("Company", "Acme");
+    type("Role", "Engineer");
+    const save = screen.getByRole("button", { name: "Save" });
+    save.focus();
+    // Both before the next render.
+    act(() => {
+      save.click();
+      save.click();
+    });
+    // And one after it, as Enter pressed again would.
+    fireEvent.submit(save.closest("form")!);
+
+    expect(save).toHaveAttribute("aria-disabled", "true");
+    expect(save).toHaveFocus();
+    await act(async () => answer());
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(addCard).toHaveBeenCalledTimes(1);
+    expect(await getCardStore().listCards()).toHaveLength(1);
+  });
+
+  it("saves a new form while a cancelled form's save is still running", async () => {
+    const send = harness.transport.addCard;
+    let answer!: () => void;
+    const slow = new Promise<void>((resolve) => (answer = resolve));
+    const addCard = vi
+      .spyOn(harness.transport, "addCard")
+      .mockImplementationOnce(async (card) => {
+        await slow;
+        return send(card);
+      });
+    render(<BoardLoader />);
+    const add = (company: string) => {
+      click("Add card");
+      type("Company", company);
+      type("Role", "Engineer");
+      click("Save");
+    };
+    add("Acme");
+    click("Cancel");
+    add("Globex");
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await act(async () => answer());
+    expect(await screen.findByText("Acme")).toBeInTheDocument();
+    expect(addCard).toHaveBeenCalledTimes(2);
   });
 });

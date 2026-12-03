@@ -69,6 +69,27 @@ const currentDay = () => toIsoDate(new Date());
 const LOAD_FAILED =
   "Could not load your saved cards. Check your connection, then reload the page.";
 
+// Ignores a change while one with the same key is still running, so a double
+// click or a repeated Enter sends it once. `running` holds the keys, to mark
+// the controls.
+function useInFlight() {
+  // A ref, because a second click can come before the next render.
+  const keys = useRef(new Set<unknown>());
+  const [running, setRunning] = useState<ReadonlySet<unknown>>(new Set());
+  async function once(key: unknown, change: () => Promise<void>) {
+    if (keys.current.has(key)) return;
+    keys.current.add(key);
+    setRunning(new Set(keys.current));
+    try {
+      await change();
+    } finally {
+      keys.current.delete(key);
+      setRunning(new Set(keys.current));
+    }
+  }
+  return { running, once };
+}
+
 // Browser-only: reads the cards after mount and when they change in another
 // browser or tab, renders the board, and handles moving cards and the add,
 // edit and delete dialogs.
@@ -85,6 +106,7 @@ export function BoardLoader() {
   // with an empty board.
   const [unreadable, setUnreadable] = useState(false);
   const [actionError, setActionError] = useState("");
+  const { running, once } = useInFlight();
   const alert = useRef<HTMLParagraphElement>(null);
   const filterSelect = useRef<HTMLSelectElement>(null);
   // Null outside a Next.js router, as in most component tests.
@@ -222,7 +244,7 @@ export function BoardLoader() {
   // The card as the board shows it now.
   const shown = (id: string) => cards?.find((c) => c.id === id);
 
-  async function save(card: Card, edits?: CardEdits) {
+  async function saveCard(card: Card, edits?: CardEdits) {
     // An edit changes only fields that still hold what the form opened with.
     const base = dialog?.type === "edit" ? dialog.card : undefined;
     const saved = await write(
@@ -248,6 +270,10 @@ export function BoardLoader() {
     setNotice(hiddenNotice(result, statuses, term, !!edits));
     close();
   }
+
+  // Keyed by the open dialog: a form opened after Cancel can still be saved.
+  const save = (card: Card, edits?: CardEdits) =>
+    once(dialog, () => saveCard(card, edits));
 
   async function remove(card: Card) {
     const removed = await write(
@@ -389,6 +415,7 @@ export function BoardLoader() {
               : undefined
           }
           error={actionError}
+          saving={running.has(dialog)}
           onSave={save}
           onInvalid={() => setActionError("")}
           onCancel={close}

@@ -19,6 +19,7 @@ export function CardForm({
   card,
   current,
   error: saveError,
+  saving,
   onSave,
   onInvalid,
   onCancel,
@@ -29,6 +30,8 @@ export function CardForm({
   current?: CardWithHistory;
   // Why the last save failed.
   error?: string;
+  // A save is running. Save stays focusable, and onSave ignores it.
+  saving?: boolean;
   // For an edit, `edits` holds only the fields the user changed.
   onSave: (card: Card, edits?: CardEdits) => void;
   onInvalid?: () => void;
@@ -146,7 +149,9 @@ export function CardForm({
           </button>
           <button
             type="submit"
-            className="rounded-md bg-zinc-900 px-3 py-1.5 text-sm text-white dark:bg-zinc-100 dark:text-zinc-900"
+            // aria-disabled, not disabled, so that focus is not lost.
+            aria-disabled={saving}
+            className="rounded-md bg-zinc-900 px-3 py-1.5 text-sm text-white aria-disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
           >
             Save
           </button>

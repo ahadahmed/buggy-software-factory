@@ -4,6 +4,7 @@ import {
   screen,
   waitFor,
   within,
+  act,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BoardLoader } from "@/components/board-loader";
@@ -182,6 +183,38 @@ describe("Restore backup", () => {
     // A version 2 backup: the cards have no history.
     expect(await getCardStore().listCards()).toEqual(
       cards.map((c) => ({ ...c, history: [] })),
+    );
+  });
+
+  it("restores once when Restore is clicked twice on a slow connection", async () => {
+    const send = harness.transport.applyRestore;
+    let answer!: () => void;
+    const slow = new Promise<void>((resolve) => (answer = resolve));
+    const applyRestore = vi
+      .spyOn(harness.transport, "applyRestore")
+      .mockImplementation(async (text, snapshot) => {
+        await slow;
+        return send(text, snapshot);
+      });
+    render(<BoardLoader />);
+    await screen.findByRole("button", { name: "Add your first card" });
+    chooseFile(backupOf([card()]));
+    const dialog = await screen.findByRole("alertdialog");
+    const restore = within(dialog).getByRole("button", { name: "Restore" });
+    restore.focus();
+    // Both before the next render.
+    act(() => {
+      restore.click();
+      restore.click();
+    });
+
+    expect(restore).toHaveAttribute("aria-disabled", "true");
+    expect(restore).toHaveFocus();
+    await act(async () => answer());
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(applyRestore).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("status", { name: "Backup notice" })).toHaveTextContent(
+      "Restored 1 card from backup.json.",
     );
   });
 
