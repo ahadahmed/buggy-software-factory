@@ -36,8 +36,8 @@ Run `gh issue list` for anything newer.
 - Ruleset `protect-master`: pull request required (0 approvals), `checks` required, no force push or deletion, no bypass actors.
 - `.github/workflows/e2e.yml` starts from Vercel `repository_dispatch` events (`vercel.deployment.success`), or by hand with a URL. It runs only for preview deployments, or by hand, and the tests stop unless the app reports the preview database. It uses the `VERCEL_AUTOMATION_BYPASS_SECRET` repository secret. It is not a required check. Its job times out after 10 minutes. It installs Chromium without `--with-deps`, so it relies on the libraries on the runner image (#77).
 - The test hook runs `npm test` in the checkout or worktree that holds the edited file.
-- Reviewer Bash guard (`reviewer-bash-guard.mjs`, in `.claude/hooks/` and the plugin): the reviewer may run only one `git status`, `git diff` or `git log` per call. Seen refusing live in a headless run; untrusted folders and a marketplace install were not tried.
-- The updated reviewer was replayed once on the #5 and #16 changes. In one run the Bash guard was not seen to refuse a `find` command; open. A changed agent definition loads in a new session. Results and criteria: [reviewer-evaluation.md](reviewer-evaluation.md).
+- Reviewer Bash guard (`reviewer-bash-guard.mjs`, in `.claude/hooks/` and the plugin): the reviewer may run only one `git status`, `git diff` or `git log` per call. It runs only in trusted folders: in a never-trusted folder the hook is skipped and other read-only commands run. A marketplace install was not tried.
+- The updated reviewer was replayed once on the #5 and #16 changes. `git -C` needs approval, so a review of a sibling worktree may not see the diff. A changed agent definition loads in a new session. Results and criteria: [reviewer-evaluation.md](reviewer-evaluation.md).
 
 ## Working rules (agreed with the user)
 - One issue per branch and PR, named `issue-<n>-<short-name>`, each in its own worktree (`../bsf-issue-<n>`). PR body contains `Closes #<n>`. Work in the worktree by full path; do not use EnterWorktree.

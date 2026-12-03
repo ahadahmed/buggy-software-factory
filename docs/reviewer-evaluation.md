@@ -107,3 +107,24 @@ Limits:
 - The outer session added detail to the review request, so finding new files unaided (#48) was not tested.
 - **The Bash guard hook was not seen to run:** a `find` command succeeded in the #5 run. Cause not verified (the folder may have been untrusted). Open.
 - An `advisor` tool appeared in both runs although the agent does not list it; its effect is unknown.
+
+## Guard check (2026-12-03)
+
+Follows up the open guard bullet under Replay result. Claude Code 2.1.335, headless `claude -p`, Sonnet, `--permission-mode default`, no bypass flags, no settings or trust changes. One run per case.
+
+| Case | `find . -maxdepth 1` by the reviewer | Hook evidence in the debug log |
+|---|---|---|
+| Worktree of the trusted main checkout | Refused: "Reviewer Bash guard: not a git command" | "Registered 1 frontmatter hook(s) from agent 'reviewer'"; guard exit 2 |
+| Throwaway clone, never trusted | Ran and listed the folder | "Skipping frontmatter hooks for agent 'reviewer': the folder its definition file came from is not trusted" |
+
+**Cause of the `find` result.** In a folder that was never trusted, Claude Code skips a project subagent's frontmatter hooks, and says so only in the debug log. `find` is on the built-in read-only list, so no permission prompt stopped it. The `Bash(git ...)` entries in `tools` did not limit it. `onFailure: block` does not help, because the hook never starts. The replay folders and their logs were not rechecked, so that this happened there is an inference from the matching result: `find` ran in the untrusted clone and not in the trusted worktree. (`git -C` was refused in both, so it does not tell them apart.) This is documented behaviour: [hooks in subagent frontmatter](https://code.claude.com/docs/en/sub-agents#hooks-in-subagent-frontmatter) and [what runs before you trust a folder](https://code.claude.com/docs/en/permissions#what-runs-before-you-trust-a-folder). A worktree takes its trust from the main checkout.
+
+**Why `git -C` is refused.** It is the permission step, not the guard. The guard exits 0 for `-C` into a sibling worktree, and the call then returns "This command requires approval", which a headless run cannot give. It is not about sibling folders or the subagent: in the trusted worktree, `git -C .`, `git -C <own folder>`, `git -C <sibling>` and `git --no-pager log` were all refused, while plain `git status` ran. The reviewer was refused on `-C <own folder>` and `-C <sibling>`, with or without `--add-dir` for the sibling. The main session was refused on `-C .`, both `-C <path>` forms and `--no-pager`.
+
+**No change to the guard or agent.** The guard did what it should where it ran. Not done, because each needs the owner's decision:
+
+- Register the guard in `.claude/settings.json`, filtered to the reviewer, as the plugin does in `hooks.json`. The docs say settings-file hooks run even in a never-trusted `claude -p` folder. Not tried.
+- Let `git -C` through without approval, by an allow rule or by the hook returning `allow`. This loosens permissions.
+- Without either: run the review from a session whose folder is the worktree, or put the diff in a file for the reviewer to read. Not tried.
+
+Not verified: interactive and auto permission modes, other Claude Code versions, a marketplace install of the plugin, and why a `git` global option stops the read-only auto-approval.
