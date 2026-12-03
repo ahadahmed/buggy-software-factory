@@ -62,3 +62,5 @@ One row per workflow failure. Fill in while it happens.
 | 2026-12-03 | #17 | Restores over about a million characters always failed; found while testing #86. | The server action argument limit was not tested near the stated size. | The restore is sent as one argument. | none |
 | 2026-12-03 | #97 | The status history end-to-end test failed once and passed on a rerun with no code change. | Not found. | Open: watch for it. | none |
 | 2026-12-03 | none | Parallel subagents blocked each other on end-to-end port 3200. The user pointed it out. | The port was fixed in the Playwright config. | `E2E_PORT`, a random port per subagent and a check afterwards. | none |
+| 2026-12-03 | #96 | A size refusal pointed to a download that Restore would refuse. The reviewer found it. | The message was written without checking the next step. | It says the cards cannot be imported or restored. | none |
+| 2026-12-03 | #96 | A subagent ran on port 3200 and 3217 before the port rule reached it. | The rule arrived after it started. | Reran on 25000-25050; no servers left. | none |
