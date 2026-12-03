@@ -250,6 +250,101 @@ describe("a slow move", () => {
     fireEvent.click(target);
   };
 
+  it.each([
+    [
+      "CSV import",
+      "CSV file",
+      "Company,Role,Status,Link,Notes,Follow-up date\r\nHooli,Dev,Saved,,,\r\n",
+      "Import CSV",
+    ],
+    [
+      "restore",
+      "Backup file",
+      JSON.stringify({ app: "job-tracker", version: 2, cards: [] }),
+      "Restore backup",
+    ],
+  ])(
+    "names the card when a move fails under the %s dialog",
+    async (_, input, text, trigger) => {
+      await renderCards(card);
+      const { answer } = hold();
+      openMenu();
+      click("Applied");
+      screen.getByRole("button", { name: trigger }).focus();
+      fireEvent.change(screen.getByLabelText(input), {
+        target: { files: [new File([text], "file")] },
+      });
+      const dialog = await screen.findByRole("alertdialog");
+      await answer(true);
+
+      const alert = screen.getByRole("alert");
+      expect(alert).toHaveTextContent("Acme, Engineer: Could not move the card.");
+      expect(dialog).not.toContainElement(alert);
+      await waitFor(() =>
+        expect(dialog).toContainElement(document.activeElement as HTMLElement),
+      );
+      click("Cancel");
+      expect(screen.getByRole("alert")).toHaveTextContent("Acme, Engineer");
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: trigger })).toHaveFocus(),
+      );
+    },
+  );
+
+  it("keeps a failed move's message when another card is moved", async () => {
+    await renderCards(card, second);
+    const { answer } = hold();
+    moveTo("Acme", "Applied");
+    await answer(true);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Acme, Engineer: Could not move the card.",
+    );
+    moveTo("Initech", "Offer");
+
+    await waitFor(async () => expect(await status("2")).toBe("Offer"));
+    expect(screen.getByRole("alert")).toHaveTextContent("Acme, Engineer");
+  });
+
+  it("shows both of two moves that fail", async () => {
+    await renderCards(card, second);
+    const one = hold();
+    moveTo("Acme", "Applied");
+    const two = hold();
+    moveTo("Initech", "Offer");
+    await one.answer(true);
+    await two.answer(true);
+
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual([
+      expect.stringContaining("Acme, Engineer: Could not move the card."),
+      expect.stringContaining("Initech, Engineer: Could not move the card."),
+    ]);
+  });
+
+  it("says a card is moving until its move is answered", async () => {
+    await renderCards(card, second);
+    const { answer } = hold();
+    const toggle = () =>
+      screen.getByRole("button", { name: "Move Acme, Engineer to" });
+    const handle = () =>
+      screen.getByRole("button", { name: "Drag Acme, Engineer" });
+    const progress = screen.getByRole("status", { name: "Move progress" });
+    expect(progress).toBeEmptyDOMElement();
+    moveTo("Acme", "Applied");
+
+    expect(progress).toHaveTextContent("Moving Acme, Engineer");
+    expect(toggle()).toHaveAccessibleDescription("Moving…");
+    expect(handle()).toHaveAttribute("aria-disabled", "true");
+    expect(
+      screen.getByRole("button", { name: "Move Initech, Engineer to" }),
+    ).not.toHaveAccessibleDescription();
+    await answer();
+
+    await waitFor(() => expect(progress).toBeEmptyDOMElement());
+    expect(screen.queryByText("Moving…")).toBeNull();
+    expect(toggle()).not.toHaveAccessibleDescription();
+    expect(handle()).toHaveAttribute("aria-disabled", "false");
+  });
+
   it("keeps a late failure about another card when a card is moved", async () => {
     await renderCards(card, second);
     const { answer } = hold();

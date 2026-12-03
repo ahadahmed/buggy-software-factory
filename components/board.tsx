@@ -58,8 +58,11 @@ function CardItem({
   onDelete,
 }: { card: Card } & CardActions) {
   const name = `${card.company}, ${card.role}`;
+  const moving = !!isMoving?.(card.id);
+  const movingId = `${card.id}:moving`;
   const { setNodeRef, setActivatorNodeRef, listeners, transform, isDragging } =
-    useDraggable({ id: card.id, disabled: !onMove });
+    // A drop while a move runs would be ignored, so no drag starts.
+    useDraggable({ id: card.id, disabled: !onMove || moving });
   return (
     <li
       ref={setNodeRef}
@@ -78,7 +81,8 @@ function CardItem({
           {...listeners}
           tabIndex={-1}
           aria-label={`Drag ${name}`}
-          className="float-right cursor-grab touch-none px-1 text-zinc-400"
+          aria-disabled={moving}
+          className="float-right cursor-grab touch-none px-1 text-zinc-400 aria-disabled:cursor-wait aria-disabled:opacity-50"
         >
           ⠿
         </button>
@@ -97,12 +101,18 @@ function CardItem({
           )}
         </p>
       )}
+      {moving && (
+        <p id={movingId} className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
+          Moving…
+        </p>
+      )}
       <div className="mt-2 flex gap-3 text-xs text-zinc-600 dark:text-zinc-400">
         {onMove && (
           <MoveMenu
             label={`Move ${name} to`}
             current={card.status}
-            moving={isMoving?.(card.id)}
+            moving={moving}
+            describedBy={moving ? movingId : undefined}
             focusKey={`${card.id}:move`}
             focusOnMount={card.id === movedId}
             onMove={(status) => onMove(card.id, status)}

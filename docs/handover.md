@@ -25,7 +25,6 @@ Last updated: 2026-12-03, after PR #105 or later; check `git log`. Read this fir
 #50 needed no code: the user turned on `repository_dispatch` events in Vercel. #54 (this file and the README) closes with its own PR.
 
 ## Open issues
-- #106: remaining late-move-error and dropped-drag cases.
 - #104: improve the feature-workflow skill with skill-creator. Not started.
 
 Run `gh issue list` for anything newer. The backlog (#20) and its items are done, as are #19 and #57.

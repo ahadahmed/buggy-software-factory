@@ -2,7 +2,7 @@
 
 A small job tracker built with Next.js and deployed on Vercel. The app is the test target. The real subject is the **Claude Code workflow** used to build it: a skill, a reviewer subagent, a test hook and a plugin that package them.
 
-Status: the app, the workflow, the plugin and the audit fixes in [docs/fix-plan.md](docs/fix-plan.md) are merged, and cards are in a shared Turso database. Open work is in the [issues](../../issues), including the remaining move-error cases (#106) and the workflow skill review (#104). The app is deployed on Vercel behind Vercel login, so there is no public demo. Session handover: [docs/handover.md](docs/handover.md).
+Status: the app, the workflow, the plugin and the audit fixes in [docs/fix-plan.md](docs/fix-plan.md) are merged, and cards are in a shared Turso database. Open work is in the [issues](../../issues), including the workflow skill review (#104). The app is deployed on Vercel behind Vercel login, so there is no public demo. Session handover: [docs/handover.md](docs/handover.md).
 
 - [Install the plugin](#claude-code-plugin)
 - [Run the app](#run-the-app)

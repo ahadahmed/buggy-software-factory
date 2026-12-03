@@ -112,10 +112,18 @@ export function BoardLoader() {
   const [unreadable, setUnreadable] = useState(false);
   const [actionError, setActionError] = useState("");
   const { running, once } = useInFlight();
-  // Failed changes whose dialog was closed before the answer came, each with
-  // its card as it was before the change.
+  // Failed changes shown on the page, each with its card as it was before the
+  // change: every failed move, and a save or delete whose dialog was closed
+  // before the answer came.
   const [lateErrors, setLateErrors] = useState<
-    { key: string; card: Card; message: string; fromMove: boolean }[]
+    {
+      key: string;
+      card: Card;
+      message: string;
+      fromMove: boolean;
+      // The card was changed elsewhere, so a read board shows where it is.
+      boardHasIt?: boolean;
+    }[]
   >([]);
   // The dialog open now, for a write that answers after its own was closed.
   const openDialog = useRef<OpenDialog | null>(null);
@@ -190,7 +198,13 @@ export function BoardLoader() {
           focused.current = document.activeElement as HTMLElement | null;
           setExternalChanges((count) => count + 1);
         }
-        setLoadError(describe(error, LOAD_FAILED));
+        const failed = describe(error, LOAD_FAILED);
+        setLoadError(failed);
+        // A move that failed for the same reason would repeat this message, and
+        // still show it after the board is repaired.
+        setLateErrors((earlier) =>
+          earlier.filter((late) => !(late.fromMove && late.message === failed)),
+        );
         setUnreadable(error instanceof UnreadableDataError);
       }
     };
@@ -244,13 +258,10 @@ export function BoardLoader() {
 
   const close = () => open(null);
 
-  // Runs one write. False, with a message set, when it failed.
+  // Runs one write. False, with the failure reported, when it failed.
   async function write(
     change: () => Promise<void>,
-    failure: string,
-    changed?: string,
-    report = (error: unknown) =>
-      setActionError(describe(error, failure, changed)),
+    report: (error: unknown) => void,
   ) {
     setActionError("");
     try {
@@ -273,8 +284,20 @@ export function BoardLoader() {
     }
   }
 
+  // Shows a failure on the page, naming the card.
+  const addLate = (
+    card: Card,
+    message: string,
+    fromMove: boolean,
+    boardHasIt?: boolean,
+  ) => {
+    const key = crypto.randomUUID();
+    const late = { key, card, message, fromMove, boardHasIt };
+    setLateErrors((earlier) => [...earlier, late]);
+  };
+
   // Where the failure of a dialog's write is shown: in that dialog while it is
-  // open. After that, on the page, naming the card.
+  // open. After that, on the page.
   const reportFrom =
     (
       from: OpenDialog | null,
@@ -287,15 +310,7 @@ export function BoardLoader() {
       if (openDialog.current === from) {
         setActionError(describe(error, failure, changed));
       } else {
-        const message = describe(error, failure, changedAfterClose);
-        const late = {
-          key: crypto.randomUUID(),
-          card,
-          message,
-          // Only a move starts with no dialog.
-          fromMove: from === null,
-        };
-        setLateErrors((earlier) => [...earlier, late]);
+        addLate(card, describe(error, failure, changedAfterClose), false);
       }
     };
 
@@ -316,8 +331,6 @@ export function BoardLoader() {
         edits && base
           ? getCardStore().updateCard(card.id, edits, base)
           : getCardStore().addCard(card),
-      failure,
-      undefined,
       reportFrom(
         dialog,
         // An edit's new values are not saved, so they do not name the card.
@@ -353,8 +366,6 @@ export function BoardLoader() {
     const failure = "Could not delete the card. Check your connection and try again.";
     const removed = await write(
       () => getCardStore().deleteCard(card.id, shown(card.id) ?? card),
-      failure,
-      undefined,
       reportFrom(
         dialog,
         card,
@@ -381,13 +392,20 @@ export function BoardLoader() {
     const failure =
       "Could not move the card. Check your connection, or reload the page to check that the card is still there.";
     const changed =
-      "This card was moved or changed elsewhere. Nothing was moved. The board now shows where it is.";
+      "This card was moved or changed elsewhere. Nothing was moved.";
     const moved = await write(
       () => getCardStore().moveCard(id, status, card.status),
-      failure,
-      changed,
-      // A move starts with no dialog, so one open now is newer.
-      reportFrom(null, card, failure, changed, changed),
+      // A move has no dialog of its own, so its failure goes on the page, named.
+      // This card's next move clears it, as do opening the add, edit or delete
+      // dialog, a CSV import and a restore. A failed read of the board removes
+      // it when it only repeats that read's message.
+      (error) =>
+        addLate(
+          card,
+          describe(error, failure, changed),
+          true,
+          error instanceof CardChangedError,
+        ),
     );
     if (!moved) return;
     setMovedId(id);
@@ -421,7 +439,6 @@ export function BoardLoader() {
           disabled={!!loadError}
           onImported={async (added) => {
             // A message about an earlier change no longer applies.
-            setActionError("");
             setLateErrors([]);
             await refresh();
             setNotice(hiddenImportNotice(added, statuses, term));
@@ -434,7 +451,6 @@ export function BoardLoader() {
           canReset={unreadable}
           onRestored={async () => {
             // A change that failed before the restore no longer applies.
-            setActionError("");
             setLateErrors([]);
             await refresh();
           }}
@@ -455,7 +471,12 @@ export function BoardLoader() {
         {!loadError && skipped > 0 &&
           `Saved cards that could not be read: ${skipped}. They are not shown or in the CSV export, but are still stored and in Download backup.`}
       </p>
-      {(loadError || (actionError && !dialog)) && (
+      <p role="status" aria-label="Move progress" className="sr-only">
+        {cards
+          ?.filter((card) => running.has(moveKey(card.id)))
+          .map((card) => `Moving ${card.company}, ${card.role}. `)}
+      </p>
+      {loadError && (
         <p
           role="alert"
           ref={alert}
@@ -463,10 +484,10 @@ export function BoardLoader() {
           // Takes focus when Add card, the usual fallback, is turned off.
           data-focus-fallback
           className="mb-4 text-sm text-red-600 dark:text-red-400">
-          {loadError || actionError}
+          {loadError}
         </p>
       )}
-      {lateErrors.map(({ key, card, message }) => {
+      {lateErrors.map(({ key, card, message, boardHasIt }) => {
         // Named as the board has it now, if it is still there.
         const { company, role } = shown(card.id) ?? card;
         return (
@@ -476,6 +497,7 @@ export function BoardLoader() {
             className="mb-4 text-sm text-red-600 dark:text-red-400"
           >
             {company}, {role}: {message}
+            {boardHasIt && !loadError && " The board now shows where it is."}
           </p>
         );
       })}

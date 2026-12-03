@@ -197,7 +197,64 @@ async function dragTo(page: Page, name: string, status: string) {
   await page.mouse.down();
   await page.mouse.move(to.x + to.width / 2, to.y + 40, { steps: 10 });
   await page.mouse.up();
+  // dnd-kit stops every click for 50ms after a drag ends. A local server
+  // answers sooner than that, so wait until a click gets through again.
+  await page.waitForFunction(() => {
+    let through = false;
+    const see = () => (through = true);
+    window.addEventListener("click", see);
+    document.body.click();
+    window.removeEventListener("click", see);
+    return through;
+  });
 }
+
+test("shows a card as moving, and starts no drag, until its move is answered", async ({
+  page,
+}) => {
+  const acme = named("Acme");
+  const name = `${acme}, Engineer`;
+  await addCard(page, acme, "Engineer");
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let moves = 0;
+  // Holds the server action that sends the move; reads go through.
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    if (request.method() === "POST" && request.postData()?.includes('"Applied"')) {
+      moves++;
+      await held;
+    }
+    await route.fallback();
+  });
+  const toggle = page.getByRole("button", { name: `Move ${name} to` });
+  await toggle.click();
+  await page.getByRole("button", { name: "Applied", exact: true }).click();
+
+  await expect(page.getByText("Moving…", { exact: true })).toBeVisible();
+  await expect(toggle).toHaveAccessibleDescription("Moving…");
+  await expect(page.getByRole("status", { name: "Move progress" })).toContainText(
+    `Moving ${name}`,
+  );
+  const handle = page.getByRole("button", { name: `Drag ${name}` });
+  await expect(handle).toHaveAttribute("aria-disabled", "true");
+  // A drag does not pick the card up.
+  const item = page.getByRole("listitem").filter({ has: handle });
+  const from = (await handle.boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 300, from.y + 40, { steps: 10 });
+  await expect(item).toHaveCSS("transform", "none", { timeout: 0 });
+  expect(await item.getAttribute("style")).toBeNull();
+  await page.mouse.up();
+  release();
+
+  await expect(column(page, "Applied").getByText(acme)).toBeVisible();
+  await expect(page.getByText("Moving…", { exact: true })).toBeHidden();
+  await expect(handle).toHaveAttribute("aria-disabled", "false");
+  expect(moves).toBe(1);
+  expect(errors).toEqual([]);
+});
 
 test("keeps each card's status history, moved by menu and by drag", async ({
   page,
