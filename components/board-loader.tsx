@@ -69,6 +69,27 @@ const currentDay = () => toIsoDate(new Date());
 const LOAD_FAILED =
   "Could not load your saved cards. Check your connection, then reload the page.";
 
+// Ignores a change while one with the same key is still running, so a double
+// click or a repeated Enter sends it once. `running` holds the keys, to mark
+// the controls.
+function useInFlight() {
+  // A ref, because a second click can come before the next render.
+  const keys = useRef(new Set<unknown>());
+  const [running, setRunning] = useState<ReadonlySet<unknown>>(new Set());
+  async function once(key: unknown, change: () => Promise<void>) {
+    if (keys.current.has(key)) return;
+    keys.current.add(key);
+    setRunning(new Set(keys.current));
+    try {
+      await change();
+    } finally {
+      keys.current.delete(key);
+      setRunning(new Set(keys.current));
+    }
+  }
+  return { running, once };
+}
+
 // Browser-only: reads the cards after mount and when they change in another
 // browser or tab, renders the board, and handles moving cards and the add,
 // edit and delete dialogs.
@@ -85,6 +106,14 @@ export function BoardLoader() {
   // with an empty board.
   const [unreadable, setUnreadable] = useState(false);
   const [actionError, setActionError] = useState("");
+  const { running, once } = useInFlight();
+  // Failed changes whose dialog was closed before the answer came, each with
+  // its card as it was before the change.
+  const [lateErrors, setLateErrors] = useState<
+    { card: Card; message: string }[]
+  >([]);
+  // The dialog open now, for a write that answers after its own was closed.
+  const openDialog = useRef<OpenDialog | null>(null);
   const alert = useRef<HTMLParagraphElement>(null);
   const filterSelect = useRef<HTMLSelectElement>(null);
   // Null outside a Next.js router, as in most component tests.
@@ -186,7 +215,10 @@ export function BoardLoader() {
   }, [loadError, loaded, dialog]);
 
   function open(next: OpenDialog | null) {
+    openDialog.current = next;
     setActionError("");
+    // Kept on close, so that it can be read behind no dialog.
+    if (next) setLateErrors([]);
     setDialog(next);
   }
 
@@ -197,13 +229,15 @@ export function BoardLoader() {
     change: () => Promise<void>,
     failure: string,
     changed?: string,
+    report = (error: unknown) =>
+      setActionError(describe(error, failure, changed)),
   ) {
     setActionError("");
     try {
       await change();
       return true;
     } catch (error) {
-      setActionError(describe(error, failure, changed));
+      report(error);
       // The stored data changed elsewhere, or into something this app cannot
       // read. Read it again, so the board shows what is stored now, or the
       // message and its recovery steps.
@@ -219,21 +253,56 @@ export function BoardLoader() {
     }
   }
 
+  // Where the failure of a dialog's write is shown: in that dialog while it is
+  // open. After that, on the page, naming the card.
+  const reportFrom =
+    (
+      from: OpenDialog | null,
+      card: Card,
+      failure: string,
+      changed: string,
+      changedAfterClose: string,
+    ) =>
+    (error: unknown) => {
+      if (openDialog.current === from) {
+        setActionError(describe(error, failure, changed));
+      } else {
+        const message = describe(error, failure, changedAfterClose);
+        setLateErrors((earlier) => [...earlier, { card, message }]);
+      }
+    };
+
+  // A write that answers late must not close a dialog opened since.
+  const closeIfOpen = (from: OpenDialog | null) => {
+    if (openDialog.current === from) close();
+  };
+
   // The card as the board shows it now.
   const shown = (id: string) => cards?.find((c) => c.id === id);
 
-  async function save(card: Card, edits?: CardEdits) {
+  async function saveCard(card: Card, edits?: CardEdits) {
     // An edit changes only fields that still hold what the form opened with.
     const base = dialog?.type === "edit" ? dialog.card : undefined;
+    const failure = "Could not save the card. Check your connection and try again.";
     const saved = await write(
       () =>
         edits && base
           ? getCardStore().updateCard(card.id, edits, base)
           : getCardStore().addCard(card),
-      "Could not save the card. Check your connection and try again.",
-      base
-        ? "This card was changed elsewhere after you opened it. Nothing was saved. Cancel, then open the card again to see the change."
-        : "Could not save the card. Reload the page and try again.",
+      failure,
+      undefined,
+      reportFrom(
+        dialog,
+        // An edit's new values are not saved, so they do not name the card.
+        base ?? card,
+        failure,
+        base
+          ? "This card was changed elsewhere after you opened it. Nothing was saved. Cancel, then open the card again to see the change."
+          : "Could not save the card. Reload the page and try again.",
+        base
+          ? "This card was changed elsewhere. Nothing was saved."
+          : "Could not save the card. Reload the page and try again.",
+      ),
     );
     if (!saved) return;
     const now = (await refresh())?.find((c) => c.id === card.id);
@@ -246,18 +315,30 @@ export function BoardLoader() {
         ? { ...(cards?.find((c) => c.id === card.id) ?? card), ...edits }
         : card);
     setNotice(hiddenNotice(result, statuses, term, !!edits));
-    close();
+    closeIfOpen(dialog);
   }
 
+  // Keyed by the open dialog: a form opened after Cancel can still be saved.
+  const save = (card: Card, edits?: CardEdits) =>
+    once(dialog, () => saveCard(card, edits));
+
   async function remove(card: Card) {
+    const failure = "Could not delete the card. Check your connection and try again.";
     const removed = await write(
       () => getCardStore().deleteCard(card.id, shown(card.id) ?? card),
-      "Could not delete the card. Check your connection and try again.",
-      "This card was changed elsewhere. Nothing was deleted. Check the card as it is now, then delete it again if you still want to.",
+      failure,
+      undefined,
+      reportFrom(
+        dialog,
+        card,
+        failure,
+        "This card was changed elsewhere. Nothing was deleted. Check the card as it is now, then delete it again if you still want to.",
+        "This card was changed elsewhere. Nothing was deleted.",
+      ),
     );
     if (!removed) return;
     await refresh();
-    close();
+    closeIfOpen(dialog);
   }
 
   // The menu and drag and drop both end up here.
@@ -296,6 +377,7 @@ export function BoardLoader() {
           onImported={async (added) => {
             // A message about an earlier change no longer applies.
             setActionError("");
+            setLateErrors([]);
             await refresh();
             setNotice(hiddenImportNotice(added, statuses, term));
           }}
@@ -308,6 +390,7 @@ export function BoardLoader() {
           onRestored={async () => {
             // A change that failed before the restore no longer applies.
             setActionError("");
+            setLateErrors([]);
             await refresh();
           }}
         />
@@ -338,6 +421,20 @@ export function BoardLoader() {
           {loadError || actionError}
         </p>
       )}
+      {lateErrors.map(({ card, message }, index) => {
+        // Named as the board has it now, if it is still there.
+        const { company, role } = shown(card.id) ?? card;
+        return (
+          <p
+            // Only ever added to or emptied.
+            key={index}
+            role="alert"
+            className="mb-4 text-sm text-red-600 dark:text-red-400"
+          >
+            {company}, {role}: {message}
+          </p>
+        );
+      })}
       <BrowserImport
         board={
           loadError || !cards
@@ -389,6 +486,7 @@ export function BoardLoader() {
               : undefined
           }
           error={actionError}
+          saving={running.has(dialog)}
           onSave={save}
           onInvalid={() => setActionError("")}
           onCancel={close}

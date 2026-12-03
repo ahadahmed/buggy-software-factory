@@ -69,6 +69,9 @@ export function BackupControls({
   onRestored: () => Promise<void>;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  // A ref, because a second click can come before the next render.
+  const writing = useRef(false);
+  const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   // A failure outside the dialog, and one inside it.
   const [error, setError] = useState("");
@@ -152,28 +155,41 @@ export function BackupControls({
   }
 
   async function confirm() {
-    if (!pending) return;
+    if (!pending || writing.current) return;
+    writing.current = true;
+    setBusy(true);
     setDialogError("");
     try {
-      await getCardStore().applyRestore(pending.plan);
-    } catch (failure) {
-      setDialogError(
-        failure instanceof DataChangedError
-          ? pending.fileName === undefined
-            ? "The saved cards changed, perhaps in another browser. Nothing was changed. Cancel and try again."
-            : "The saved cards changed after you chose the file, perhaps in another browser. Nothing was changed. Cancel and choose the file again."
-          : failure instanceof NewerDataError
-            ? NEWER
-            : "Could not restore the backup. Check your connection. Nothing was changed.",
+      try {
+        await getCardStore().applyRestore(pending.plan);
+      } catch (failure) {
+        setDialogError(
+          failure instanceof DataChangedError
+            ? pending.fileName === undefined
+              ? "The saved cards changed, perhaps in another browser. Nothing was changed. Cancel and try again."
+              : "The saved cards changed after you chose the file, perhaps in another browser. Nothing was changed. Cancel and choose the file again."
+            : failure instanceof NewerDataError
+              ? NEWER
+              : "Could not restore the backup. Check your connection. Nothing was changed.",
+        );
+        return;
+      }
+      await onRestored();
+      setNotice(
+        pending.fileName === undefined
+          ? "Started an empty board."
+          : `Restored ${count(pending.plan.cards.length, "card", "cards")} from ${pending.fileName}.`,
       );
-      return;
+      setPending(null);
+    } finally {
+      writing.current = false;
+      setBusy(false);
     }
-    await onRestored();
-    setNotice(
-      pending.fileName === undefined
-        ? "Started an empty board."
-        : `Restored ${count(pending.plan.cards.length, "card", "cards")} from ${pending.fileName}.`,
-    );
+  }
+
+  // A write cannot be called back, so the dialog stays until it answers.
+  function cancel() {
+    if (writing.current) return;
     setPending(null);
   }
 
@@ -228,7 +244,7 @@ export function BackupControls({
               : "Restore backup?"
           }
           role="alertdialog"
-          onClose={() => setPending(null)}
+          onClose={cancel}
         >
           {describePlan(pending).map((line) => (
             <p key={line} className="mb-2 text-sm">
@@ -246,15 +262,18 @@ export function BackupControls({
           <div className="mt-4 flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setPending(null)}
-              className="rounded-md px-3 py-1.5 text-sm"
+              aria-disabled={busy}
+              onClick={cancel}
+              className="rounded-md px-3 py-1.5 text-sm aria-disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="button"
+              // aria-disabled, not disabled, so that focus is not lost.
+              aria-disabled={busy}
               onClick={confirm}
-              className="rounded-md bg-red-600 px-3 py-1.5 text-sm text-white"
+              className="rounded-md bg-red-600 px-3 py-1.5 text-sm text-white aria-disabled:opacity-50"
             >
               {pending.fileName === undefined ? "Start over" : "Restore"}
             </button>

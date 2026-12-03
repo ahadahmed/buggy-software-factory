@@ -92,7 +92,7 @@ describe("Import CSV", () => {
     expect(screen.getByText("Initech")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(notice()).toHaveTextContent("Added 2 cards from jobs.csv.");
-    expect(trigger()).toHaveFocus();
+    await waitFor(() => expect(trigger()).toHaveFocus());
     expect((await everything()).cards.slice(0, 1)).toEqual(before);
     expect(await getCardStore().listCards()).toHaveLength(3);
   });
@@ -119,7 +119,7 @@ describe("Import CSV", () => {
     else fireEvent.click(button(confirm, "Cancel"));
 
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(trigger()).toHaveFocus();
+    await waitFor(() => expect(trigger()).toHaveFocus());
     expect(await everything()).toEqual(before);
     expect(notice()).toBeEmptyDOMElement();
   });
@@ -147,7 +147,7 @@ describe("Import CSV", () => {
     chooseFile(file);
     expect(await alert()).toBe(`Could not import jobs.csv. ${reason} Nothing was changed.`);
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(trigger()).toHaveFocus();
+    await waitFor(() => expect(trigger()).toHaveFocus());
     expect(await everything()).toEqual(before);
   });
 
@@ -356,7 +356,7 @@ describe("while the file is checked", () => {
     await plan.sent();
     fireEvent.click(button(checking(), "Cancel"));
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(trigger()).toHaveFocus();
+    await waitFor(() => expect(trigger()).toHaveFocus());
 
     fireEvent.click(screen.getByRole("button", { name: "Add card" }));
     const company = screen.getByLabelText("Company");
