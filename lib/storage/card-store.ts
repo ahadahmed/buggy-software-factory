@@ -49,7 +49,9 @@ export interface CardStore {
   // valid and the board has room.
   planCsvImport(text: string): Promise<CsvImportPlan>;
   // Adds every card of the plan, or none. Never replaces or changes a stored
-  // card. Applying the same plan again adds nothing.
+  // card. Applying the same plan again adds nothing. Throws DataChangedError,
+  // writing nothing, when the number of matching cards is no longer
+  // plan.duplicates: plan again and ask the user again.
   importCsv(plan: CsvImportPlan): Promise<void>;
   // Calls the listener when the cards were changed elsewhere, such as in
   // another browser. Returns a function that stops it.

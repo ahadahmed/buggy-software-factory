@@ -214,12 +214,17 @@ export function cardHandlers(store: () => Promise<SqlCardStore>) {
       }),
 
     // The file is checked again: a client need not have planned the import.
-    importCsv: (text: unknown, importId: unknown): Promise<Result<string>> =>
+    importCsv: (
+      text: unknown,
+      importId: unknown,
+      duplicates: unknown,
+    ): Promise<Result<string>> =>
       run(async () => {
         const cards = parseCsv(parse(z.string(), text));
         const batch = parse(z.uuid(), importId);
         return (await store()).addCards(
           cards.map((card, index) => ({ id: `${batch}-${index + 1}`, ...card })),
+          parse(z.int().nonnegative(), duplicates),
         );
       }),
 

@@ -112,7 +112,9 @@ export class RemoteCardStore implements CardStore {
   }
 
   importCsv(plan: CsvImportPlan) {
-    return this.write(this.transport.importCsv(plan.text, plan.importId));
+    return this.write(
+      this.transport.importCsv(plan.text, plan.importId, plan.duplicates),
+    );
   }
 
   // Asks the server for the change token, and calls the listeners when it

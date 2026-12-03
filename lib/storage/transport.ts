@@ -29,5 +29,9 @@ export type CardTransport = {
   planCsvImport(
     text: string,
   ): Promise<Result<{ cards: NewCard[]; duplicates: number }>>;
-  importCsv(text: string, importId: string): Promise<Result<string>>;
+  importCsv(
+    text: string,
+    importId: string,
+    duplicates: number,
+  ): Promise<Result<string>>;
 };

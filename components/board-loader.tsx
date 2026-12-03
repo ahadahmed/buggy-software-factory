@@ -297,6 +297,9 @@ export function BoardLoader() {
             await refresh();
             setNotice(hiddenImportNotice(added, statuses, term));
           }}
+          onUnusable={async () => {
+            await refresh();
+          }}
         />
         <BackupControls
           canReset={unreadable}
@@ -327,6 +330,8 @@ export function BoardLoader() {
           role="alert"
           ref={alert}
           tabIndex={-1}
+          // Takes focus when Add card, the usual fallback, is turned off.
+          data-focus-fallback
           className="mb-4 text-sm text-red-600 dark:text-red-400">
           {loadError || actionError}
         </p>

@@ -453,6 +453,29 @@ describe("addCards", () => {
     expect(await everything()).toEqual(before);
   });
 
+  it("adds when the number of matching cards is as expected", async () => {
+    await store().addCard(card({ company: "company 0" }));
+    await store().addCards(many(2), 1);
+    expect(await list()).toHaveLength(3);
+  });
+
+  it.each([
+    ["more", 0],
+    ["fewer", 2],
+  ])("writes nothing when %s cards match than expected", async (_, expected) => {
+    await store().addCard(card({ company: "Company 0" }));
+    const before = await everything();
+    await expect(store().addCards(many(2), expected)).rejects.toThrow(DataChangedError);
+    expect(await everything()).toEqual(before);
+  });
+
+  it("accepts a repeat although the added cards now match", async () => {
+    await store().addCards(many(2), 0);
+    const before = await everything();
+    await store().addCards(many(2), 0);
+    expect(await everything()).toEqual(before);
+  });
+
   it("adds the same cards only once", async () => {
     await store().addCards(many(2));
     const before = await everything();

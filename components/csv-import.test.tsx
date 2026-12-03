@@ -63,7 +63,11 @@ function chooseFile(contents: BlobPart | File, name = "jobs.csv") {
   });
 }
 
-const dialog = () => screen.findByRole("alertdialog", { name: "Import CSV?" });
+// The dialog once the file is checked and it asks for confirmation.
+const dialog = async () => {
+  await screen.findByRole("button", { name: /^Add \d[\d,]* cards?$/ });
+  return screen.getByRole("alertdialog", { name: "Import CSV?" });
+};
 const button = (within_: HTMLElement, name: string) =>
   within(within_).getByRole("button", { name });
 const notice = () => screen.getByRole("status", { name: "CSV import notice" });
@@ -300,5 +304,231 @@ describe("importing while the board is filtered", () => {
     expect(filterNotice()).toHaveTextContent(
       "2 of the 2 imported cards are hidden by the search.",
     );
+  });
+});
+
+// Holds back the answer to the next check of a file.
+function holdPlan() {
+  const send = harness.transport.planCsvImport;
+  let release!: (failure?: Error) => void;
+  const held = new Promise<Error | undefined>((resolve) => (release = resolve));
+  const spy = vi
+    .spyOn(harness.transport, "planCsvImport")
+    .mockImplementationOnce(async (...args) => {
+      const failure = await held;
+      if (failure) throw failure;
+      return send(...args);
+    });
+  return {
+    sent: () => waitFor(() => expect(spy).toHaveBeenCalled()),
+    answer: (failure?: Error) => act(async () => release(failure)),
+  };
+}
+
+describe("while the file is checked", () => {
+  const checking = () => screen.getByRole("alertdialog", { name: "Import CSV?" });
+
+  it("says so in a dialog that holds focus, with nothing to confirm yet", async () => {
+    await showBoard();
+    const plan = holdPlan();
+    chooseFile(TWO);
+
+    expect(checking()).toHaveTextContent("Checking jobs.csv…");
+    expect(button(checking(), "Cancel")).toHaveFocus();
+    expect(within(checking()).queryByRole("button", { name: /^Add/ })).toBeNull();
+
+    await plan.sent();
+    await plan.answer();
+    const confirm = await dialog();
+    expect(confirm).toHaveTextContent("jobs.csv has 2 cards.");
+    expect(confirm).not.toHaveTextContent("Checking");
+    expect(button(confirm, "Cancel")).toHaveFocus();
+  });
+
+  it.each([
+    ["answer", undefined],
+    ["failure", new TypeError("Failed to fetch")],
+  ])("is abandoned by Cancel, and a late %s is ignored", async (_, failure) => {
+    await showBoard();
+    const before = await everything();
+    const plan = holdPlan();
+    chooseFile(TWO);
+    await plan.sent();
+    fireEvent.click(button(checking(), "Cancel"));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(trigger()).toHaveFocus();
+
+    fireEvent.click(screen.getByRole("button", { name: "Add card" }));
+    const company = screen.getByLabelText("Company");
+    expect(company).toHaveFocus();
+    await plan.answer(failure);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(company).toHaveFocus();
+    expect(await everything()).toEqual(before);
+  });
+});
+
+describe("a file cancelled while it is read", () => {
+  it("is not sent to the server", async () => {
+    await showBoard();
+    const plan = vi.spyOn(harness.transport, "planCsvImport");
+    let read!: (bytes: ArrayBuffer) => void;
+    const file = new File([TWO], "jobs.csv");
+    file.arrayBuffer = () => new Promise<ArrayBuffer>((resolve) => (read = resolve));
+    chooseFile(file);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await act(async () => read(new TextEncoder().encode(TWO).buffer as ArrayBuffer));
+
+    expect(plan).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+});
+
+const LOAD_ALERT = /^Could not load your saved cards|^The saved cards (could not be read|were written)/;
+// The message the board shows in place of the cards.
+const boardAlert = () =>
+  screen
+    .getAllByRole("alert")
+    .find((element) => element.hasAttribute("tabindex") && LOAD_ALERT.test(element.textContent!));
+
+describe("focus when the board stops loading", () => {
+  it("goes to the message when the cards cannot be read after the import", async () => {
+    await showBoard();
+    chooseFile(TWO);
+    const confirm = await dialog();
+    vi.spyOn(harness.transport, "readBoard").mockRejectedValue(new TypeError("Failed to fetch"));
+    fireEvent.click(button(confirm, "Add 2 cards"));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await waitFor(() => expect(boardAlert()).toHaveFocus());
+    expect(notice()).toHaveTextContent("Added 2 cards from jobs.csv.");
+  });
+
+  it("goes to the message when reading already failed before the import", async () => {
+    await showBoard();
+    chooseFile(TWO);
+    const confirm = await dialog();
+    vi.spyOn(harness.transport, "readBoard").mockRejectedValue(new TypeError("Failed to fetch"));
+    // A change elsewhere makes the board read, and fail, under the dialog.
+    await harness.elsewhere((server) => server.addCard(card({ id: "2", company: "Hooli" })));
+    expect(trigger()).toBeDisabled();
+    // The re-read after the import fails with the same message.
+    fireEvent.click(button(confirm, "Add 2 cards"));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await waitFor(() => expect(boardAlert()).toHaveFocus());
+  });
+
+  it.each(["Cancel button", "Escape key"])(
+    "goes to the message on the %s after the data changed under the dialog",
+    async (way) => {
+      await showBoard();
+      chooseFile(TWO);
+      const confirm = await dialog();
+      await harness.elsewhere(() => harness.sql("UPDATE meta SET data_version = 'x'"));
+      expect(trigger()).toBeDisabled();
+      if (way === "Escape key") fireEvent.keyDown(confirm, { key: "Escape" });
+      else fireEvent.click(button(confirm, "Cancel"));
+      await waitFor(() => expect(boardAlert()).toHaveFocus());
+    },
+  );
+});
+
+describe("saved data this app cannot write", () => {
+  const NEWER =
+    "The saved cards were written by a newer version of this app. Nothing was changed. Reload the page.";
+  const UNREADABLE =
+    "The saved cards could not be read. Nothing was changed. Use Download backup to keep them as they are, then Restore backup or Start an empty board, and import the file again.";
+  const cases = [
+    ["newer", "99", NEWER, NEWER],
+    ["unreadable", "'x'", UNREADABLE, `Cancel this import. ${UNREADABLE}`],
+  ] as const;
+
+  const rows = async () => (await everything()).cards;
+  const breakData = (version: string) =>
+    harness.sql(`UPDATE meta SET data_version = ${version}`);
+
+  it.each(cases)(
+    "is explained when checking a file finds %s data",
+    async (kind, version, message) => {
+      await showBoard();
+      const before = await rows();
+      await breakData(version);
+      chooseFile(TWO);
+
+      expect(await screen.findByText(message)).toHaveAttribute("role", "alert");
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      // The board reads again, so it shows the state and the ways out of it.
+      await waitFor(() => expect(boardAlert()).toHaveFocus());
+      expect(
+        screen.queryByRole("button", { name: "Start an empty board" }) !== null,
+      ).toBe(kind === "unreadable");
+      expect(await rows()).toEqual(before);
+    },
+  );
+
+  it.each(cases)(
+    "is explained when confirming finds %s data",
+    async (_, version, __, message) => {
+      await showBoard();
+      const before = await rows();
+      chooseFile(TWO);
+      const confirm = await dialog();
+      await breakData(version);
+      fireEvent.click(button(confirm, "Add 2 cards"));
+
+      expect((await within(confirm).findByRole("alert")).textContent).toBe(message);
+      await waitFor(() => expect(trigger()).toBeDisabled());
+      fireEvent.click(button(confirm, "Cancel"));
+      await waitFor(() => expect(boardAlert()).toHaveFocus());
+      expect(await rows()).toEqual(before);
+    },
+  );
+});
+
+describe("matches that changed after the file was checked", () => {
+  const globex = card({ id: "g", company: "Globex", role: "Designer" });
+  const CHANGED =
+    "The cards on the board that match this file changed after it was checked. Nothing was added.";
+  const count = async () => (await getCardStore().listCards()).length;
+
+  it("asks again when there are more, and adds after a second confirmation", async () => {
+    await showBoard();
+    chooseFile(TWO);
+    const confirm = await dialog();
+    expect(confirm).not.toHaveTextContent("same company and role");
+    await harness.database.store.addCard(globex);
+
+    fireEvent.click(button(confirm, "Add 2 cards"));
+    expect((await within(confirm).findByRole("alert")).textContent).toBe(
+      `${CHANGED} Confirm again to add the cards, or cancel.`,
+    );
+    expect(confirm).toHaveTextContent("1 of them has the same company and role");
+    expect(button(confirm, "Cancel")).toHaveFocus();
+    expect(await count()).toBe(2);
+
+    await waitFor(() =>
+      expect(button(confirm, "Add 2 cards")).toHaveAttribute("aria-disabled", "false"),
+    );
+    fireEvent.click(button(confirm, "Add 2 cards"));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(await count()).toBe(4);
+  });
+
+  it("asks again when there are none left", async () => {
+    await getCardStore().addCard(globex);
+    await showBoard();
+    chooseFile(TWO);
+    const confirm = await dialog();
+    expect(confirm).toHaveTextContent("1 of them has the same company and role");
+    await harness.database.store.deleteCard("g", globex);
+
+    fireEvent.click(button(confirm, "Add 2 cards"));
+    expect((await within(confirm).findByRole("alert")).textContent).toBe(
+      `${CHANGED} None of them match a card now. Confirm again to add the cards, or cancel.`,
+    );
+    expect(confirm).not.toHaveTextContent("same company and role");
+    expect(await count()).toBe(1);
   });
 });

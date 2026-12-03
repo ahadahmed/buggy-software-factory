@@ -74,6 +74,22 @@ async function insertRows(db: Pick<Database, "insert">, rows: Row[]) {
   }
 }
 
+type Name = { company: string; role: string };
+
+// The names of the cards shown on the board.
+const readNames = sql`SELECT ${cards.company}, ${cards.role} FROM ${cards} WHERE ${shown}`;
+
+// How many of the added cards match one on the board, by company and role
+// ignoring case and outer spaces.
+function countMatches(existing: Name[], added: Name[]): number {
+  const key = (card: Name) =>
+    JSON.stringify(
+      [card.company, card.role].map((text) => String(text).trim().toLowerCase()),
+    );
+  const names = new Set(existing.map(key));
+  return added.filter((card) => names.has(key(card))).length;
+}
+
 // Throws when the board cannot take this many more.
 function checkRoom(stored: number, added: number) {
   if (stored + added > MAX_CARDS) {
@@ -325,28 +341,26 @@ export class SqlCardStore {
     });
   }
 
-  // Says how many of the cards match one already shown, by company and role
-  // ignoring case and outer spaces. Writes nothing. Refuses more cards than
+  // Says how many of the cards match one already shown (see countMatches).
+  // Writes nothing. Refuses more cards than
   // there is room for, and data this version cannot write.
   async planCsvImport(added: NewCard[]): Promise<{ duplicates: number }> {
-    const [metaRows, rows] = await this.db.batch([
+    const [metaRows, counts, names] = await this.db.batch([
       this.db.all<MetaRow>(readMeta),
-      this.db.select().from(cards),
+      this.db.all<{ total: number }>(sql`SELECT COUNT(*) AS total FROM ${cards}`),
+      this.db.all<Name>(readNames),
     ]);
     checkMeta(metaRows[0]);
-    checkRoom(rows.length, added.length);
-    const key = (card: { company: string; role: string }) =>
-      JSON.stringify(
-        [card.company, card.role].map((text) => text.trim().toLowerCase()),
-      );
-    const existing = new Set((readable(rows.map(toEntry)) as Card[]).map(key));
-    return { duplicates: added.filter((card) => existing.has(key(card))).length };
+    checkRoom(counts[0].total, added.length);
+    return { duplicates: countMatches(names, added) };
   }
 
   // Adds all the cards at the end in one transaction, or none. Never changes a
   // stored card. When any of their ids is already stored, this same request ran
   // before (a repeated click, or a retry after a lost answer): writes nothing.
-  async addCards(added: Card[]): Promise<string> {
+  // Given `duplicates`, the matches the user confirmed, throws DataChangedError
+  // without writing when that is no longer how many cards match.
+  async addCards(added: Card[], duplicates?: number): Promise<string> {
     return this.db.transaction(async (tx) => {
       const row = await this.metaRow(tx);
       checkMeta(row);
@@ -356,7 +370,16 @@ export class SqlCardStore {
           sql`, `,
         )})) AS repeated`,
       );
+      // Before counting matches: the cards of a repeat would match themselves.
       if (repeated) return tokenOf(row);
+      if (
+        duplicates !== undefined &&
+        countMatches(await tx.all<Name>(readNames), added) !== duplicates
+      ) {
+        throw new DataChangedError(
+          "The matching cards changed after the import was planned.",
+        );
+      }
 
       const [{ total, last }] = await tx.all<{ total: number; last: number }>(
         sql`SELECT COUNT(*) AS total, COALESCE(MAX(position), 0) AS last FROM ${cards}`,

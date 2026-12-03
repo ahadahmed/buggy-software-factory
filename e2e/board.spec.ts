@@ -487,6 +487,64 @@ test("adds nothing from a CSV file with a wrong row", async ({ page }) => {
   await expect(page.getByText(acme)).toBeHidden();
 });
 
+test("blocks the page while a CSV file is checked", async ({ page }) => {
+  // Hold back the server action that checks the file.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/*", async (route) => {
+    if (!route.request().headers()["next-action"]) return route.fallback();
+    await held;
+    await route.continue();
+  });
+
+  await chooseCsv(page, "jobs.csv", toCsv([csvCard(named("Acme"))]));
+  const checking = page.getByRole("alertdialog", { name: "Import CSV?" });
+  await expect(checking).toContainText("Checking jobs.csv…");
+  await expect(checking.getByRole("button", { name: "Cancel" })).toBeFocused();
+  // The overlay takes the pointer, and Tab stays in the dialog.
+  const add = page.getByRole("button", { name: "Add card", exact: true });
+  await expect(add.click({ trial: true, timeout: 1_000 })).rejects.toThrow();
+  await page.keyboard.press("Tab");
+  await expect(checking.getByRole("button", { name: "Cancel" })).toBeFocused();
+
+  await checking.getByRole("button", { name: "Cancel" }).click();
+  const answered = page.waitForResponse(
+    (response) => !!response.request().headers()["next-action"],
+  );
+  release();
+  await answered;
+  await expect(checking).toBeHidden();
+  await expect(page.getByText(named("Acme"))).toBeHidden();
+  await add.click();
+  await expect(page.getByLabel("Company")).toBeFocused();
+});
+
+test("asks again when a matching card appears before a CSV import", async ({
+  page,
+}) => {
+  const acme = named("Acme");
+  await chooseCsv(page, "jobs.csv", toCsv([csvCard(acme)]));
+  const confirm = page.getByRole("alertdialog", { name: "Import CSV?" });
+  await expect(confirm).toContainText("jobs.csv has 1 card.");
+
+  const { context, other } = await otherBrowser(page);
+  await other.goto("/");
+  await loaded(other);
+  await addCard(other, acme, "Engineer");
+  await context.close();
+
+  await confirm.getByRole("button", { name: "Add 1 card" }).click();
+  await expect(confirm.getByRole("alert")).toContainText(
+    "changed after it was checked. Nothing was added.",
+  );
+  await expect(confirm).toContainText("1 of them has the same company and role");
+  await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await confirm.getByRole("button", { name: "Add 1 card" }).click();
+  await expect(confirm).toBeHidden();
+  await page.reload();
+  await expect(column(page, "Saved").getByText(acme)).toHaveCount(2);
+});
+
 // These replace the whole board or need direct access to the database, so
 // they run only on the local database, never on a shared one.
 test.describe("on the local database only", () => {
@@ -592,6 +650,22 @@ test.describe("on the local database only", () => {
     await importCsv(page, exported, "Add 2 cards");
     await expect(column(page, "Offer").getByText("@Globex")).toBeVisible();
     expect(await exportCsv(page)).toBe(exported);
+  });
+
+  test("focuses the message when the cards stop loading under an import", async ({
+    page,
+  }) => {
+    await chooseCsv(page, "jobs.csv", toCsv([csvCard("Acme")]));
+    const confirm = page.getByRole("alertdialog", { name: "Import CSV?" });
+    await expect(confirm).toContainText("jobs.csv has 1 card.");
+    await localSql("UPDATE meta SET data_version = 'x'");
+    // The board notices on its next check.
+    const message = page
+      .getByRole("alert")
+      .filter({ hasText: "The saved cards could not be read." });
+    await expect(message).toBeVisible({ timeout: 15_000 });
+    await confirm.getByRole("button", { name: "Cancel" }).click();
+    await expect(message).toBeFocused();
   });
 
   // Close to the largest file accepted, to check that the real server takes a

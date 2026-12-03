@@ -222,7 +222,7 @@ describe("CSV import", () => {
 
   it("adds the rows with new ids, keeping the stored cards", async () => {
     await handlers.addCard(card());
-    expect(await handlers.importCsv(file, importId)).toMatchObject({ ok: true });
+    expect(await handlers.importCsv(file, importId, 1)).toMatchObject({ ok: true });
     expect(await handlers.readBoard()).toMatchObject({
       ok: true,
       value: {
@@ -243,15 +243,28 @@ describe("CSV import", () => {
       message: "Row 3, column Company: Company is required.",
     };
     expect(await handlers.planCsvImport(bad)).toEqual(expected);
-    expect(await handlers.importCsv(bad, importId)).toEqual(expected);
+    expect(await handlers.importCsv(bad, importId, 0)).toEqual(expected);
     expect(await rows()).toEqual([]);
   });
 
-  it("refuses input that is not text, and an id that is not a UUID", async () => {
+  it("adds nothing when the matches are not the number confirmed", async () => {
+    await handlers.addCard(card());
+    const before = await rows();
+    expect(await handlers.importCsv(file, importId, 0)).toEqual({
+      ok: false,
+      error: "data-changed",
+    });
+    expect(await rows()).toEqual(before);
+  });
+
+  it("refuses input that is not text, an id that is not a UUID, and a bad count", async () => {
     expect(await handlers.planCsvImport([file])).toEqual(invalid);
-    expect(await handlers.importCsv(5, importId)).toEqual(invalid);
-    expect(await handlers.importCsv(file, "1")).toEqual(invalid);
-    expect(await handlers.importCsv(file, undefined)).toEqual(invalid);
+    expect(await handlers.importCsv(5, importId, 0)).toEqual(invalid);
+    expect(await handlers.importCsv(file, "1", 0)).toEqual(invalid);
+    expect(await handlers.importCsv(file, undefined, 0)).toEqual(invalid);
+    for (const count of [undefined, -1, 0.5, "0"]) {
+      expect(await handlers.importCsv(file, importId, count)).toEqual(invalid);
+    }
     expect(await rows()).toEqual([]);
   });
 });

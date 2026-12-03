@@ -44,6 +44,10 @@ export async function planCsvImportAction(text: unknown) {
   return handlers.planCsvImport(text);
 }
 
-export async function importCsvAction(text: unknown, importId: unknown) {
-  return handlers.importCsv(text, importId);
+export async function importCsvAction(
+  text: unknown,
+  importId: unknown,
+  duplicates: unknown,
+) {
+  return handlers.importCsv(text, importId, duplicates);
 }
