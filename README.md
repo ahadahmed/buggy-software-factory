@@ -2,7 +2,7 @@
 
 A small job tracker built with Next.js and deployed on Vercel. The app is the test target. The real subject is the **Claude Code workflow** used to build it: a skill, a reviewer subagent, a test hook and a plugin that package them.
 
-Status: the app, the workflow, the plugin and the audit fixes in [docs/fix-plan.md](docs/fix-plan.md) are merged, and cards are in a shared Turso database. Open work is in the [issues](../../issues), including the card timeline (#86) and the reviewer record (#57). The app is deployed on Vercel behind Vercel login, so there is no public demo. Session handover: [docs/handover.md](docs/handover.md).
+Status: the app, the workflow, the plugin and the audit fixes in [docs/fix-plan.md](docs/fix-plan.md) are merged, and cards are in a shared Turso database. Open work is in the [issues](../../issues), including the remaining move-error cases (#106) and the workflow skill review (#104). The app is deployed on Vercel behind Vercel login, so there is no public demo. Session handover: [docs/handover.md](docs/handover.md).
 
 - [Install the plugin](#claude-code-plugin)
 - [Run the app](#run-the-app)
@@ -141,7 +141,7 @@ Taken from [docs/learning-log.md](docs/learning-log.md):
 
 ## Build order
 
-This was the planned order. The number in each issue title is its place in it. Steps 01 to 19 are done; step 20 (#19) covers this README and the release decision, and step 21 (#20) is the backlog. A later audit added more issues, tracked in [docs/fix-plan.md](docs/fix-plan.md).
+This was the planned order. The number in each issue title is its place in it. All 21 steps are done. A later audit added more issues, tracked in [docs/fix-plan.md](docs/fix-plan.md).
 
 | Step | Issue | Stage |
 |---|---|---|
