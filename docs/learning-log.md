@@ -412,3 +412,11 @@ export default defineConfig({
 - I had to correct: nothing from the user.
 - Changed in the workflow because of it: none.
 - Would do differently: test two actions overlapping in the first pass.
+
+## #106 Move errors (2026-12-03)
+
+- Asked for: build the follow-up from the #98 review.
+- Claude did: Sonnet at medium effort; review findings fixed; a flaky test traced to its cause and fixed.
+- I had to correct: nothing from the user.
+- Changed in the workflow because of it: none.
+- Would do differently: chase a flaky test the first time it fails.
