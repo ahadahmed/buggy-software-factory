@@ -198,7 +198,7 @@ describe("BoardLoader", () => {
 
   // Holds the next call to `name`; the returned function lets it through, or
   // makes it fail.
-  function hold(name: "addCard" | "deleteCard") {
+  function hold(name: "addCard" | "updateCard" | "deleteCard") {
     const send = harness.transport[name] as (...a: unknown[]) => Promise<never>;
     let answer!: (fail?: boolean) => void;
     const slow = new Promise<boolean | undefined>((resolve) => (answer = resolve));
@@ -279,5 +279,131 @@ describe("BoardLoader", () => {
         "Acme, Engineer: Could not delete the card.",
       );
     }
+  });
+
+  it("keeps every late failure on the page", async () => {
+    render(<BoardLoader />);
+    const first = hold("addCard");
+    fillNew("Acme");
+    click("Save");
+    click("Cancel");
+    const second = hold("addCard");
+    fillNew("Globex");
+    click("Save");
+    click("Cancel");
+    await first(true);
+    await second(true);
+
+    const alerts = screen.getAllByRole("alert").map((a) => a.textContent);
+    expect(alerts).toEqual([
+      expect.stringContaining("Acme, Engineer: Could not save the card."),
+      expect.stringContaining("Globex, Engineer: Could not save the card."),
+    ]);
+  });
+
+  // Starts an edit that renames Acme to Initech, and cancels before the answer.
+  async function cancelledEdit() {
+    await seed();
+    const answer = hold("updateCard");
+    render(<BoardLoader />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Edit Acme, Engineer" }),
+    );
+    type("Company", "Initech");
+    click("Save");
+    click("Cancel");
+    return answer;
+  }
+
+  const stored = async () => (await getCardStore().listCards())[0];
+
+  it("names a late failed edit's card as the board has it", async () => {
+    const answer = await cancelledEdit();
+    await answer(true);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Acme, Engineer: Could not save the card.");
+    expect(alert).not.toHaveTextContent("Initech");
+  });
+
+  it("says a card changed elsewhere was not saved, by its name now", async () => {
+    const answer = await cancelledEdit();
+    await harness.database.store.updateCard(
+      "1",
+      { company: "Hooli" },
+      await stored(),
+    );
+    await answer();
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe(
+        "Hooli, Engineer: This card was changed elsewhere. Nothing was saved.",
+      ),
+    );
+  });
+
+  it("says so when a late edit's card is gone", async () => {
+    const answer = await cancelledEdit();
+    await harness.database.store.deleteCard("1", await stored());
+    await answer();
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Acme, Engineer: This card is no longer saved.",
+      ),
+    );
+  });
+
+  it("says a late delete of a changed card deleted nothing", async () => {
+    await seed();
+    const answer = hold("deleteCard");
+    render(<BoardLoader />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Delete Acme, Engineer" }),
+    );
+    click("Delete");
+    click("Cancel");
+    await harness.database.store.updateCard(
+      "1",
+      { role: "Lead" },
+      await stored(),
+    );
+    await answer();
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe(
+        "Acme, Lead: This card was changed elsewhere. Nothing was deleted.",
+      ),
+    );
+  });
+
+  it.each([
+    [
+      "a CSV import",
+      "CSV file",
+      "Company,Role,Status,Link,Notes,Follow-up date\r\nHooli,Dev,Saved,,,\r\n",
+      "Add 1 card",
+    ],
+    [
+      "a restore",
+      "Backup file",
+      JSON.stringify({ app: "job-tracker", version: 2, cards: [] }),
+      "Restore",
+    ],
+  ])("drops a late failure after %s", async (_, input, text, confirm) => {
+    const answer = hold("addCard");
+    render(<BoardLoader />);
+    fillNew("Acme");
+    click("Save");
+    click("Cancel");
+    await answer(true);
+    await screen.findByRole("alert");
+
+    fireEvent.change(screen.getByLabelText(input), {
+      target: { files: [new File([text], "file")] },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: confirm }));
+
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   });
 });

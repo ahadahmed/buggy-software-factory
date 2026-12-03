@@ -107,8 +107,11 @@ export function BoardLoader() {
   const [unreadable, setUnreadable] = useState(false);
   const [actionError, setActionError] = useState("");
   const { running, once } = useInFlight();
-  // A failed change whose dialog was closed before the answer came.
-  const [lateError, setLateError] = useState("");
+  // Failed changes whose dialog was closed before the answer came, each with
+  // its card as it was before the change.
+  const [lateErrors, setLateErrors] = useState<
+    { card: Card; message: string }[]
+  >([]);
   // The dialog open now, for a write that answers after its own was closed.
   const openDialog = useRef<OpenDialog | null>(null);
   const alert = useRef<HTMLParagraphElement>(null);
@@ -215,7 +218,7 @@ export function BoardLoader() {
     openDialog.current = next;
     setActionError("");
     // Kept on close, so that it can be read behind no dialog.
-    if (next) setLateError("");
+    if (next) setLateErrors([]);
     setDialog(next);
   }
 
@@ -255,7 +258,7 @@ export function BoardLoader() {
   const reportFrom =
     (
       from: OpenDialog | null,
-      { company, role }: Card,
+      card: Card,
       failure: string,
       changed: string,
       changedAfterClose: string,
@@ -264,9 +267,8 @@ export function BoardLoader() {
       if (openDialog.current === from) {
         setActionError(describe(error, failure, changed));
       } else {
-        setLateError(
-          `${company}, ${role}: ${describe(error, failure, changedAfterClose)}`,
-        );
+        const message = describe(error, failure, changedAfterClose);
+        setLateErrors((earlier) => [...earlier, { card, message }]);
       }
     };
 
@@ -291,7 +293,8 @@ export function BoardLoader() {
       undefined,
       reportFrom(
         dialog,
-        card,
+        // An edit's new values are not saved, so they do not name the card.
+        base ?? card,
         failure,
         base
           ? "This card was changed elsewhere after you opened it. Nothing was saved. Cancel, then open the card again to see the change."
@@ -374,7 +377,7 @@ export function BoardLoader() {
           onImported={async (added) => {
             // A message about an earlier change no longer applies.
             setActionError("");
-            setLateError("");
+            setLateErrors([]);
             await refresh();
             setNotice(hiddenImportNotice(added, statuses, term));
           }}
@@ -387,7 +390,7 @@ export function BoardLoader() {
           onRestored={async () => {
             // A change that failed before the restore no longer applies.
             setActionError("");
-            setLateError("");
+            setLateErrors([]);
             await refresh();
           }}
         />
@@ -418,11 +421,20 @@ export function BoardLoader() {
           {loadError || actionError}
         </p>
       )}
-      {lateError && (
-        <p role="alert" className="mb-4 text-sm text-red-600 dark:text-red-400">
-          {lateError}
-        </p>
-      )}
+      {lateErrors.map(({ card, message }, index) => {
+        // Named as the board has it now, if it is still there.
+        const { company, role } = shown(card.id) ?? card;
+        return (
+          <p
+            // Only ever added to or emptied.
+            key={index}
+            role="alert"
+            className="mb-4 text-sm text-red-600 dark:text-red-400"
+          >
+            {company}, {role}: {message}
+          </p>
+        );
+      })}
       <BrowserImport
         board={
           loadError || !cards
