@@ -144,6 +144,18 @@ describe("storage errors", () => {
     expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
 
+  it("does not bring a move's copy of the load message back over a repaired board", async () => {
+    await renderWithCard();
+    const { rows } = await harness.database.client.execute("SELECT data_version FROM meta");
+    await harness.sql("UPDATE meta SET data_version = 99");
+    move("Applied");
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Saved" })).toBeNull());
+    await harness.sql(`UPDATE meta SET data_version = ${Number(rows[0].data_version)}`);
+    await harness.elsewhere((server) => server.addCard({ ...card, id: "2", company: "Hooli" }));
+    expect(await screen.findByText("Hooli")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("focuses the message and stops export when the re-read after a write fails", async () => {
     await renderWithCard();
     fireEvent.click(screen.getByRole("button", { name: "Delete Acme, Dev" }));
@@ -173,6 +185,24 @@ describe("changes made elsewhere that this board has not seen yet", () => {
     const offer = screen.getByRole("region", { name: "Offer" });
     expect(await within(offer).findByText("Acme")).toBeInTheDocument();
     expect((await getCardStore().listCards())[0].status).toBe("Offer");
+  });
+
+  it("does not say the board shows the card when it cannot be read again", async () => {
+    await renderWithCard();
+    await harness.database.store.moveCard("1", "Offer", "Saved");
+    const read = vi
+      .spyOn(harness.transport, "readBoard")
+      .mockRejectedValue(new TypeError("Failed to fetch"));
+    move("Applied");
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Saved" })).toBeNull());
+    const messages = () => screen.queryAllByRole("alert").map((a) => a.textContent).join(" ");
+    expect(messages()).toContain("Acme, Dev: This card was moved or changed elsewhere. Nothing was moved.");
+    expect(messages()).not.toContain("The board now shows");
+    // True again once the board is back.
+    read.mockRestore();
+    await harness.poll();
+    expect(await screen.findByRole("region", { name: "Offer" })).toBeInTheDocument();
+    expect(messages()).toContain("Nothing was moved. The board now shows where it is.");
   });
 
   it("refuses an edit to a field changed elsewhere, and keeps the input", async () => {

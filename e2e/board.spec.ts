@@ -228,7 +228,15 @@ test("shows a card as moving, and starts no drag, until its move is answered", a
   );
   const handle = page.getByRole("button", { name: `Drag ${name}` });
   await expect(handle).toHaveAttribute("aria-disabled", "true");
-  await dragTo(page, name, "Offer");
+  // A drag does not pick the card up.
+  const item = page.getByRole("listitem").filter({ has: handle });
+  const from = (await handle.boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 300, from.y + 40, { steps: 10 });
+  await expect(item).toHaveCSS("transform", "none", { timeout: 0 });
+  expect(await item.getAttribute("style")).toBeNull();
+  await page.mouse.up();
   release();
 
   await expect(column(page, "Applied").getByText(acme)).toBeVisible();
