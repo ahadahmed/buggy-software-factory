@@ -381,3 +381,11 @@ export default defineConfig({
 - I had to correct: nothing from the user.
 - Changed in the workflow because of it: none.
 - Would do differently: require in the first prompt that a migration keeps the previous deployment working.
+
+## #97 Near-copies (2026-12-03)
+
+- Asked for: delegate the new audit issues that do not depend on each other.
+- Claude did: Sonnet at low effort; half of the issue was already done by #86.
+- I had to correct: nothing from the user.
+- Changed in the workflow because of it: none.
+- Would do differently: check an audit issue against the latest master before assigning it.
