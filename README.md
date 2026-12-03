@@ -2,7 +2,7 @@
 
 A small job tracker built with Next.js and deployed on Vercel. The app is the test target. The real subject is the **Claude Code workflow** used to build it: a skill, a reviewer subagent, a test hook and a plugin that package them.
 
-Status: the base app, the workflow, the first three feature runs, the plugin and most of the audit fixes are merged. Still open: the move to a shared database (#17), the README and release decisions (#19), the backlog (#20), and the reviewer record (#57). The app is deployed on Vercel; the production URL is behind Vercel login. Session handover: [docs/handover.md](docs/handover.md).
+Status: the base app, the workflow, the first three feature runs, the plugin and most of the audit fixes are merged. Cards are now in a shared Turso database. Still open: the README and release decisions (#19), the backlog (#20), and the reviewer record (#57). The app is deployed on Vercel; the production URL is behind Vercel login. Session handover: [docs/handover.md](docs/handover.md).
 
 ## Goals
 
@@ -53,7 +53,7 @@ flowchart LR
 
 ## Build order
 
-This was the planned order. The number in each issue title is its place in it. Steps 01 to 18 are done; steps 19 to 21 (#17, #19, #20) are open. A later audit added more issues, tracked in [docs/fix-plan.md](docs/fix-plan.md).
+This was the planned order. The number in each issue title is its place in it. Steps 01 to 19 are done; steps 20 and 21 (#19, #20) are open. A later audit added more issues, tracked in [docs/fix-plan.md](docs/fix-plan.md).
 
 | Step | Issue | Stage |
 |---|---|---|
