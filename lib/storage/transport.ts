@@ -1,5 +1,12 @@
 import type { Result } from "./result";
-import type { Backup, BoardData, Card, RestorePlan, Status } from "./types";
+import type {
+  Backup,
+  BoardData,
+  Card,
+  NewCard,
+  RestorePlan,
+  Status,
+} from "./types";
 
 // Field changes as sent to the server: null clears the follow-up date.
 export type EditsInput = Partial<
@@ -19,4 +26,12 @@ export type CardTransport = {
   planRestore(text: string): Promise<Result<RestorePlan>>;
   applyRestore(text: string, snapshot: string): Promise<Result<string>>;
   importCards(cards: Card[]): Promise<Result<string>>;
+  planCsvImport(
+    text: string,
+  ): Promise<Result<{ cards: NewCard[]; duplicates: number }>>;
+  importCsv(
+    text: string,
+    importId: string,
+    duplicates: number,
+  ): Promise<Result<string>>;
 };

@@ -3,7 +3,9 @@ import {
   applyRestoreAction,
   deleteCardAction,
   importCardsAction,
+  importCsvAction,
   moveCardAction,
+  planCsvImportAction,
   planRestoreAction,
   updateCardAction,
 } from "./actions";
@@ -35,4 +37,6 @@ export const httpTransport: CardTransport = {
   planRestore: planRestoreAction,
   applyRestore: applyRestoreAction,
   importCards: importCardsAction,
+  planCsvImport: planCsvImportAction,
+  importCsv: importCsvAction,
 };

@@ -7,6 +7,7 @@ import {
   lengthProblem,
   pronounFor,
 } from "@/lib/card-schema";
+import { parseCsv } from "@/lib/csv-import";
 import { parseBackup } from "../backup";
 import { InvalidBackupError } from "../errors";
 import { failureOf, type Result } from "../result";
@@ -16,6 +17,7 @@ import {
   type BoardData,
   type Card,
   type CardEdits,
+  type NewCard,
   type RestorePlan,
 } from "../types";
 import type { SqlCardStore } from "./sql-card-store";
@@ -198,6 +200,31 @@ export function cardHandlers(store: () => Promise<SqlCardStore>) {
         return (await store()).applyRestore(
           backup,
           parse(z.string().max(LIMITS.token), snapshot),
+        );
+      }),
+
+    planCsvImport: (
+      text: unknown,
+    ): Promise<Result<{ cards: NewCard[]; duplicates: number }>> =>
+      run(async () => {
+        // parseCsv checks the size and every row.
+        const cards = parseCsv(parse(z.string(), text));
+        const { duplicates } = await (await store()).planCsvImport(cards);
+        return { cards, duplicates };
+      }),
+
+    // The file is checked again: a client need not have planned the import.
+    importCsv: (
+      text: unknown,
+      importId: unknown,
+      duplicates: unknown,
+    ): Promise<Result<string>> =>
+      run(async () => {
+        const cards = parseCsv(parse(z.string(), text));
+        const batch = parse(z.uuid(), importId);
+        return (await store()).addCards(
+          cards.map((card, index) => ({ id: `${batch}-${index + 1}`, ...card })),
+          parse(z.int().nonnegative(), duplicates),
         );
       }),
 

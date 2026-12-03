@@ -3,6 +3,7 @@ import {
   CardNotFoundError,
   DataChangedError,
   InvalidBackupError,
+  InvalidCsvError,
   NewerDataError,
   UnreadableDataError,
 } from "./errors";
@@ -16,6 +17,7 @@ export type Failure =
   | "newer"
   | "unreadable"
   | "invalid-backup"
+  | "invalid-csv"
   | "invalid-input"
   | "failed";
 
@@ -24,7 +26,7 @@ export type Result<T> =
   | {
       ok: false;
       error: Failure;
-      // A reason the user may read. Only for "invalid-backup".
+      // A reason the user may read. Only for "invalid-backup" and "invalid-csv".
       message?: string;
     };
 
@@ -35,13 +37,14 @@ const codes: [new (message?: string) => Error, Failure][] = [
   [NewerDataError, "newer"],
   [UnreadableDataError, "unreadable"],
   [InvalidBackupError, "invalid-backup"],
+  [InvalidCsvError, "invalid-csv"],
 ];
 
 // The failure for an error thrown by the store, or null for an unexpected one.
 export function failureOf(error: unknown): Result<never> | null {
   for (const [type, code] of codes) {
     if (error instanceof type) {
-      return code === "invalid-backup"
+      return code === "invalid-backup" || code === "invalid-csv"
         ? { ok: false, error: code, message: error.message }
         : { ok: false, error: code };
     }

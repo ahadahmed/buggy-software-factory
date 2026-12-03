@@ -20,6 +20,20 @@ export type Card = {
   followUpDate?: string;
 };
 
+// A card that is not stored yet, such as a row of a CSV file.
+export type NewCard = Omit<Card, "id">;
+
+// What importing a CSV file would add. Nothing is written until it is applied.
+export type CsvImportPlan = {
+  // The file's text. The server checks it again when the plan is applied.
+  text: string;
+  // Names this import, so applying the same plan twice adds the cards once.
+  importId: string;
+  cards: NewCard[];
+  // Rows with the same company and role as a card already on the board.
+  duplicates: number;
+};
+
 // The fields an edit may change. Moving a card changes its status.
 export type CardEdits = Partial<Omit<Card, "id" | "status">>;
 

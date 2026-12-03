@@ -14,6 +14,9 @@ export const CARD_LIMITS = {
 // The most cards the shared board keeps.
 export const MAX_CARDS = 5_000;
 
+// The largest CSV file an import takes, in bytes as sent to the server.
+export const MAX_CSV_BYTES = 900_000;
+
 type LimitedField = keyof typeof CARD_LIMITS;
 
 const LABELS: Record<LimitedField, string> = {

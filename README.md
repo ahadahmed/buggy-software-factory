@@ -57,7 +57,7 @@ To deploy your own copy on Vercel, create two Turso databases, one for Productio
 - A kanban board with five columns: Saved, Applied, Interview, Offer, Rejected.
 - A card holds company, role, posting link, notes and an optional follow-up date. Cards can be added, edited, deleted and moved between columns by drag and drop or a menu.
 - Cards are in a shared SQLite database (Turso with Drizzle ORM), so every browser sees the same board. Changes go through Next.js server actions and reads through GET route handlers, all in `lib/storage`. Cards that earlier versions kept in a browser's `localStorage` can be imported once into an empty board, or downloaded from that browser as a backup file; the browser's copy is left as it is.
-- Features added through the workflow: status filter, CSV export, follow-up date with an overdue badge, JSON backup and restore, a stats header, search by company or role.
+- Features added through the workflow: status filter, CSV export, follow-up date with an overdue badge, JSON backup and restore, a stats header, search by company or role, CSV import.
 
 ## Stack
 
@@ -250,6 +250,6 @@ Resume story, in this order: the problem (agent output was inconsistent), the sy
 
 - `npm run test:e2e` builds the app and tests it locally in the installed Chrome. Leave `BASE_URL` unset.
 - To test a preview deployment, set `VERCEL_AUTOMATION_BYPASS_SECRET` (Vercel: Settings, Deployment Protection, Protection Bypass for Automation) in `.env.local`, then run `BASE_URL=<preview deployment URL> npm run test:e2e`.
-- Never against production: the tests first ask the deployment which database it uses (`/api/database`) and stop unless it is the preview database. On a deployment they use cards with their own names, delete them afterwards, and skip the tests that replace the whole board (restore, reset, import).
+- Never against production: the tests first ask the deployment which database it uses (`/api/database`) and stop unless it is the preview database. On a deployment they use cards with their own names, delete them afterwards, and skip the local-only tests: those that replace the whole board, need it empty or open the database directly, and the long CSV file.
 - `.github/workflows/e2e.yml` starts when Vercel sends a `repository_dispatch` event (`vercel.deployment.success`) for a preview deployment, or by hand with a preview deployment URL. It needs the same secret as a GitHub repository secret, the Vercel Git integration, and `repository_dispatch` events turned on in Vercel. It is not a required check.
 

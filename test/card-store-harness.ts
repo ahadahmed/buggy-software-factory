@@ -47,6 +47,8 @@ const WRITES = [
   "planRestore",
   "applyRestore",
   "importCards",
+  "planCsvImport",
+  "importCsv",
 ] as const;
 const READS = ["readBoard", "token", "exportBackup"] as const;
 

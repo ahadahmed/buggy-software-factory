@@ -29,3 +29,8 @@ export class InvalidBackupError extends Error {
 export class DataChangedError extends Error {
   name = "DataChangedError";
 }
+
+// A CSV file that cannot be imported. The message says why, for the user.
+export class InvalidCsvError extends Error {
+  name = "InvalidCsvError";
+}

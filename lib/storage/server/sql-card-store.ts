@@ -1,11 +1,13 @@
 import { asc, sql, type SQL } from "drizzle-orm";
 import type { LibSQLDatabase } from "drizzle-orm/libsql";
+import { MAX_CARDS } from "@/lib/card-schema";
 import { parseBackup, serializeBackup } from "../backup";
 import { cards, meta } from "../db/schema";
 import {
   CardChangedError,
   CardNotFoundError,
   DataChangedError,
+  InvalidCsvError,
   NewerDataError,
   UnreadableDataError,
 } from "../errors";
@@ -16,6 +18,7 @@ import {
   type BoardData,
   type Card,
   type CardEdits,
+  type NewCard,
   type RestorePlan,
   type Status,
 } from "../types";
@@ -62,6 +65,39 @@ function toRow(card: Card, position: number): Row {
     followUpDate: card.followUpDate ?? null,
     position,
   };
+}
+
+// In chunks, to stay under SQLite's limit on bound values.
+async function insertRows(db: Pick<Database, "insert">, rows: Row[]) {
+  for (let start = 0; start < rows.length; start += 100) {
+    await db.insert(cards).values(rows.slice(start, start + 100));
+  }
+}
+
+type Name = { company: string; role: string };
+
+// The names of the cards shown on the board.
+const readNames = sql`SELECT ${cards.company}, ${cards.role} FROM ${cards} WHERE ${shown}`;
+
+// How many of the added cards match one on the board, by company and role
+// ignoring case and outer spaces.
+function countMatches(existing: Name[], added: Name[]): number {
+  const key = (card: Name) =>
+    JSON.stringify(
+      [card.company, card.role].map((text) => String(text).trim().toLowerCase()),
+    );
+  const names = new Set(existing.map(key));
+  return added.filter((card) => names.has(key(card))).length;
+}
+
+// Throws when the board cannot take this many more.
+function checkRoom(stored: number, added: number) {
+  if (stored + added > MAX_CARDS) {
+    const n = (value: number) => value.toLocaleString("en-US");
+    throw new InvalidCsvError(
+      `The board keeps at most ${n(MAX_CARDS)} cards. It has ${n(stored)} and the file has ${n(added)}.`,
+    );
+  }
 }
 
 // The stored value of a field, for comparison in SQL.
@@ -305,6 +341,58 @@ export class SqlCardStore {
     });
   }
 
+  // Says how many of the cards match one already shown (see countMatches).
+  // Writes nothing. Refuses more cards than
+  // there is room for, and data this version cannot write.
+  async planCsvImport(added: NewCard[]): Promise<{ duplicates: number }> {
+    const [metaRows, counts, names] = await this.db.batch([
+      this.db.all<MetaRow>(readMeta),
+      this.db.all<{ total: number }>(sql`SELECT COUNT(*) AS total FROM ${cards}`),
+      this.db.all<Name>(readNames),
+    ]);
+    checkMeta(metaRows[0]);
+    checkRoom(counts[0].total, added.length);
+    return { duplicates: countMatches(names, added) };
+  }
+
+  // Adds all the cards at the end in one transaction, or none. Never changes a
+  // stored card. When any of their ids is already stored, this same request ran
+  // before (a repeated click, or a retry after a lost answer): writes nothing.
+  // Given `duplicates`, the matches the user confirmed, throws DataChangedError
+  // without writing when that is no longer how many cards match.
+  async addCards(added: Card[], duplicates?: number): Promise<string> {
+    return this.db.transaction(async (tx) => {
+      const row = await this.metaRow(tx);
+      checkMeta(row);
+      const [{ repeated }] = await tx.all<{ repeated: number }>(
+        sql`SELECT EXISTS (SELECT 1 FROM ${cards} WHERE ${cards.id} IN (${sql.join(
+          added.map((card) => sql`${card.id}`),
+          sql`, `,
+        )})) AS repeated`,
+      );
+      // Before counting matches: the cards of a repeat would match themselves.
+      if (repeated) return tokenOf(row);
+      if (
+        duplicates !== undefined &&
+        countMatches(await tx.all<Name>(readNames), added) !== duplicates
+      ) {
+        throw new DataChangedError(
+          "The matching cards changed after the import was planned.",
+        );
+      }
+
+      const [{ total, last }] = await tx.all<{ total: number; last: number }>(
+        sql`SELECT COUNT(*) AS total, COALESCE(MAX(position), 0) AS last FROM ${cards}`,
+      );
+      checkRoom(total, added.length);
+      await insertRows(
+        tx,
+        added.map((card, index) => toRow(card, last + index + 1)),
+      );
+      return tokenOf(await this.metaRow(tx));
+    });
+  }
+
   // Copies cards into an empty database. Throws DataChangedError when any
   // card, readable or not, is already stored.
   async importCards(imported: Card[]): Promise<string> {
@@ -327,11 +415,10 @@ export class SqlCardStore {
       const row = await this.metaRow(tx);
       await check(row, tx);
       await tx.delete(cards);
-      // In chunks, to stay under SQLite's limit on bound values.
-      const rows = replacement.map((card, index) => toRow(card, index + 1));
-      for (let start = 0; start < rows.length; start += 100) {
-        await tx.insert(cards).values(rows.slice(start, start + 100));
-      }
+      await insertRows(
+        tx,
+        replacement.map((card, index) => toRow(card, index + 1)),
+      );
       // Also repairs a missing or unreadable meta row. The revision always
       // moves on, so other clients see the change.
       await tx.run(sql`INSERT INTO ${meta} (id, data_version, revision)

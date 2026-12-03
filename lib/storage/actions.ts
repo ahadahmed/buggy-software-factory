@@ -38,3 +38,16 @@ export async function applyRestoreAction(text: unknown, snapshot: unknown) {
 export async function importCardsAction(cards: unknown) {
   return handlers.importCards(cards);
 }
+
+// Checks a CSV file and says what it would add. Writes nothing.
+export async function planCsvImportAction(text: unknown) {
+  return handlers.planCsvImport(text);
+}
+
+export async function importCsvAction(
+  text: unknown,
+  importId: unknown,
+  duplicates: unknown,
+) {
+  return handlers.importCsv(text, importId, duplicates);
+}

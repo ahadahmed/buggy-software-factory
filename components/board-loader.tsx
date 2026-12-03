@@ -12,13 +12,14 @@ import {
 import { Board } from "@/components/board";
 import { StatusFilterSelect } from "@/components/status-filter";
 import { SearchInput } from "@/components/search-input";
-import { hiddenNotice } from "@/lib/hidden-notice";
+import { hiddenImportNotice, hiddenNotice } from "@/lib/hidden-notice";
 import { searchCards, searchTerm } from "@/lib/search-cards";
 import { filterCards, parseFilter, visibleStatuses } from "@/lib/filter-cards";
 import { CardForm } from "@/components/card-form";
 import { DeleteConfirm } from "@/components/delete-confirm";
 import { restoreFocus } from "@/components/restore-focus";
 import { ExportButton } from "@/components/export-button";
+import { CsvImport } from "@/components/csv-import";
 import { BackupControls } from "@/components/backup-controls";
 import { StatsHeader } from "@/components/stats-header";
 import { BrowserImport } from "@/components/browser-import";
@@ -288,6 +289,18 @@ export function BoardLoader() {
         <StatusFilterSelect ref={filterSelect} value={filter} />
         <SearchInput value={query} />
         <ExportButton cards={loadError ? [] : (cards ?? [])} />
+        <CsvImport
+          disabled={!!loadError}
+          onImported={async (added) => {
+            // A message about an earlier change no longer applies.
+            setActionError("");
+            await refresh();
+            setNotice(hiddenImportNotice(added, statuses, term));
+          }}
+          onUnusable={async () => {
+            await refresh();
+          }}
+        />
         <BackupControls
           canReset={unreadable}
           onRestored={async () => {
@@ -317,6 +330,8 @@ export function BoardLoader() {
           role="alert"
           ref={alert}
           tabIndex={-1}
+          // Takes focus when Add card, the usual fallback, is turned off.
+          data-focus-fallback
           className="mb-4 text-sm text-red-600 dark:text-red-400">
           {loadError || actionError}
         </p>
