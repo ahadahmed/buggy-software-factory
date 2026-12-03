@@ -199,6 +199,45 @@ async function dragTo(page: Page, name: string, status: string) {
   await page.mouse.up();
 }
 
+test("shows a card as moving, and starts no drag, until its move is answered", async ({
+  page,
+}) => {
+  const acme = named("Acme");
+  const name = `${acme}, Engineer`;
+  await addCard(page, acme, "Engineer");
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let moves = 0;
+  // Holds the server action that sends the move; reads go through.
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    if (request.method() === "POST" && request.postData()?.includes('"Applied"')) {
+      moves++;
+      await held;
+    }
+    await route.fallback();
+  });
+  const toggle = page.getByRole("button", { name: `Move ${name} to` });
+  await toggle.click();
+  await page.getByRole("button", { name: "Applied", exact: true }).click();
+
+  await expect(page.getByText("Moving…", { exact: true })).toBeVisible();
+  await expect(toggle).toHaveAccessibleDescription("Moving…");
+  await expect(page.getByRole("status", { name: "Move progress" })).toContainText(
+    `Moving ${name}`,
+  );
+  const handle = page.getByRole("button", { name: `Drag ${name}` });
+  await expect(handle).toHaveAttribute("aria-disabled", "true");
+  await dragTo(page, name, "Offer");
+  release();
+
+  await expect(column(page, "Applied").getByText(acme)).toBeVisible();
+  await expect(page.getByText("Moving…", { exact: true })).toBeHidden();
+  await expect(handle).toHaveAttribute("aria-disabled", "false");
+  expect(moves).toBe(1);
+  expect(errors).toEqual([]);
+});
+
 test("keeps each card's status history, moved by menu and by drag", async ({
   page,
 }) => {

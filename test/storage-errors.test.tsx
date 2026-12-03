@@ -139,6 +139,9 @@ describe("storage errors", () => {
     await harness.sql("UPDATE meta SET data_version = 99");
     move("Applied");
     expect(await screen.findByRole("alert")).toHaveTextContent("newer version");
+    // Once the board gives way to that message, the move does not repeat it.
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Saved" })).toBeNull());
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
 
   it("focuses the message and stops export when the re-read after a write fails", async () => {

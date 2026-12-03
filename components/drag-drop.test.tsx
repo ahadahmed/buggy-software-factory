@@ -70,6 +70,11 @@ describe("drag and drop", () => {
           drop({ active: { id: "1" }, over: { id } } as DragEndEvent);
         });
       await to("Offer");
+      // No second drag can start, and the card says why.
+      expect(
+        screen.getByRole("button", { name: "Drag Acme, Engineer" }),
+      ).toHaveAttribute("aria-disabled", "true");
+      expect(screen.getByText("Moving…")).toBeInTheDocument();
       await to(second);
       await act(async () => answer());
       await act(() => new Promise((r) => setTimeout(r, 50)));

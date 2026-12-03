@@ -10,6 +10,7 @@ export function MoveMenu({
   focusOnMount,
   focusKey,
   moving,
+  describedBy,
   onMove,
 }: {
   label: string;
@@ -17,6 +18,8 @@ export function MoveMenu({
   focusOnMount?: boolean;
   focusKey?: string;
   moving?: boolean;
+  // The id of the text that says so.
+  describedBy?: string;
   onMove: (status: Status) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -45,6 +48,7 @@ export function MoveMenu({
         data-focus-key={focusKey}
         aria-label={label}
         aria-expanded={open}
+        aria-describedby={describedBy}
         onClick={() => setOpen(!open)}
         className="underline"
       >
