@@ -222,7 +222,7 @@ describe("a slow move", () => {
     expect(screen.getByRole("dialog")).not.toContainElement(alert);
   });
 
-  it("drops an earlier late failure when another move starts", async () => {
+  it("drops a late failure when the same card is moved again", async () => {
     await renderCards(card);
     const { answer } = hold();
     openMenu();
@@ -235,6 +235,88 @@ describe("a slow move", () => {
 
     expect(screen.queryByRole("alert")).toBeNull();
     await waitFor(async () => expect(await status()).toBe("Applied"));
+  });
+
+  const second = { ...card, id: "2", company: "Initech" };
+
+  // Opens Acme's or Initech's menu and picks a column from it.
+  const moveTo = (company: string, column: string) => {
+    const name = `Move ${company}, Engineer to`;
+    if (!screen.queryByRole("group", { name })) openMenu(company);
+    const target = within(screen.getByRole("group", { name })).getByRole(
+      "button",
+      { name: column },
+    );
+    fireEvent.click(target);
+  };
+
+  it("keeps a late failure about another card when a card is moved", async () => {
+    await renderCards(card, second);
+    const { answer } = hold();
+    moveTo("Acme", "Applied");
+    fillNew();
+    await answer(true);
+    click("Cancel");
+    moveTo("Initech", "Offer");
+
+    await waitFor(async () => expect(await status("2")).toBe("Offer"));
+    expect(screen.getByRole("alert")).toHaveTextContent("Acme, Engineer");
+  });
+
+  it("keeps a late failed edit when the same card is moved", async () => {
+    await renderCards(card);
+    vi.spyOn(harness.transport, "updateCard").mockImplementationOnce(
+      async () => {
+        await new Promise((r) => setTimeout(r, 20));
+        throw new TypeError("Failed to fetch");
+      },
+    );
+    click("Edit Acme, Engineer");
+    fireEvent.change(screen.getByLabelText("Role"), {
+      target: { value: "Lead" },
+    });
+    click("Save");
+    click("Cancel");
+    await screen.findByRole("alert");
+    moveTo("Acme", "Offer");
+
+    await waitFor(async () => expect(await status()).toBe("Offer"));
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not save");
+  });
+
+  it("holds a card until its move is on the board, past a later read", async () => {
+    await renderCards(card, second);
+    const spy = vi.spyOn(harness.transport, "moveCard");
+    const read = harness.transport.readBoard;
+    const release: (() => void)[] = [];
+    const heldRead = async () => {
+      await new Promise<void>((resolve) => release.push(resolve));
+      return read();
+    };
+    vi.spyOn(harness.transport, "readBoard")
+      .mockImplementationOnce(heldRead)
+      .mockImplementationOnce(heldRead);
+    const settle = () => act(() => new Promise((r) => setTimeout(r, 50)));
+    moveTo("Acme", "Applied");
+    await waitFor(() => expect(release).toHaveLength(1));
+    moveTo("Initech", "Offer");
+    await waitFor(() => expect(release).toHaveLength(2));
+    // Acme's read answers, but Initech's later one has taken its place.
+    release[0]();
+    await settle();
+    moveTo("Acme", "Rejected");
+    await settle();
+
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+    release[1]();
+    const applied = screen.getByRole("region", { name: "Applied" });
+    expect(await within(applied).findByText("Acme")).toBeInTheDocument();
+    // Free again once the board shows it.
+    await settle();
+    moveTo("Acme", "Rejected");
+    await waitFor(async () => expect(await status()).toBe("Rejected"));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it.each([
