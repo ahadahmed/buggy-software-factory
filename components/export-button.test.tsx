@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BoardLoader } from "@/components/board-loader";
+import { toCsv } from "@/lib/csv";
 import { getCardStore } from "@/lib/storage";
 import { withTestCardStore } from "@/test/card-store-harness";
 
@@ -55,6 +56,12 @@ describe("CSV export", () => {
     const bytes = new Uint8Array(await blob!.arrayBuffer());
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     expect(await blob!.text()).toContain("Acmé,Engineer,Rejected,,");
+    // Exactly the CSV after one byte order mark.
+    const saved = await getCardStore().readBoard();
+    expect([...bytes.slice(3)]).toEqual([
+      ...new TextEncoder().encode(toCsv(saved.cards)),
+    ]);
+    expect(blob!.type).toBe("text/csv;charset=utf-8");
     await vi.waitFor(() => expect(revoke).toHaveBeenCalledWith("blob:cards"));
   });
 });

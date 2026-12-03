@@ -222,6 +222,11 @@ describe("restore", () => {
     expect(await rows()).toEqual([expect.objectContaining({ id: "9" })]);
   });
 
+  it("accepts a card with a field this version does not store", async () => {
+    const planned = await handlers.planRestore(backupOf([{ ...card(), salary: "1" }]));
+    expect(planned).toMatchObject({ ok: true });
+  });
+
   it("gives the user's reason for an invalid file", async () => {
     expect(await handlers.planRestore("{not json")).toEqual({
       ok: false,

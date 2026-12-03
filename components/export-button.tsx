@@ -1,5 +1,6 @@
 "use client";
 
+import { saveFile } from "@/components/save-file";
 import { toCsv } from "@/lib/csv";
 import type { Card } from "@/lib/storage";
 
@@ -7,16 +8,11 @@ import type { Card } from "@/lib/storage";
 export function ExportButton({ cards }: { cards: Card[] }) {
   function download() {
     // The byte order mark tells Excel the file is UTF-8.
-    const blob = new Blob(["﻿", toCsv(cards)], {
-      type: "text/csv;charset=utf-8",
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "job-cards.csv";
-    link.click();
-    // Revoked on the next task, so the browser has started the download.
-    setTimeout(() => URL.revokeObjectURL(url));
+    saveFile(
+      "\uFEFF" + toCsv(cards),
+      "job-cards.csv",
+      "text/csv;charset=utf-8",
+    );
   }
 
   return (
