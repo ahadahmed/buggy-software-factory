@@ -404,3 +404,11 @@ export default defineConfig({
 - I had to correct: nothing from the user.
 - Changed in the workflow because of it: none.
 - Would do differently: ask what happens when the answer arrives after the user has moved on.
+
+## #98 Double move (2026-12-03)
+
+- Asked for: delegate the audit issues, one after another where they depend.
+- Claude did: Sonnet at medium effort, resumed after a usage limit; reused the #95 guard.
+- I had to correct: nothing from the user.
+- Changed in the workflow because of it: none.
+- Would do differently: test two actions overlapping in the first pass.

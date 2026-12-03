@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { STATUSES, type Status } from "@/lib/storage";
 
 // "Move to..." as a button list, so nothing moves until a target is chosen.
@@ -9,16 +9,27 @@ export function MoveMenu({
   current,
   focusOnMount,
   focusKey,
+  moving,
   onMove,
 }: {
   label: string;
   current: Status;
   focusOnMount?: boolean;
   focusKey?: string;
+  moving?: boolean;
   onMove: (status: Status) => void;
 }) {
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
+
+  // A moved card is mounted again in its new column, and takes focus back then,
+  // but never out of an open dialog.
+  const [focusNow] = useState(focusOnMount);
+  useLayoutEffect(() => {
+    if (focusNow && !document.querySelector('[aria-modal="true"]')) {
+      toggle.current?.focus();
+    }
+  }, [focusNow]);
 
   return (
     <div
@@ -31,8 +42,6 @@ export function MoveMenu({
       <button
         type="button"
         ref={toggle}
-        // A moved card is mounted again in its new column.
-        autoFocus={focusOnMount}
         data-focus-key={focusKey}
         aria-label={label}
         aria-expanded={open}
@@ -48,8 +57,10 @@ export function MoveMenu({
               key={status}
               type="button"
               data-focus-key={focusKey}
+              // aria-disabled, not disabled, so that focus is not lost.
+              aria-disabled={moving}
               onClick={() => onMove(status)}
-              className="py-1 text-left"
+              className="py-1 text-left aria-disabled:opacity-50"
             >
               {status}
             </button>

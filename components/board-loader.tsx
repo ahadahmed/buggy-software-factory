@@ -57,6 +57,11 @@ function describe(error: unknown, fallback: string, changed = fallback): string 
     : fallback;
 }
 
+// A dialog is open, including those that other components manage.
+const inDialog = () => !!document.querySelector('[aria-modal="true"]');
+
+const moveKey = (id: string) => `move ${id}`;
+
 // A tab left open past midnight has an old date. Check it again when the tab is
 // shown. Only a new date renders, and focus stays where it is.
 function onTabShown(check: () => void) {
@@ -110,7 +115,7 @@ export function BoardLoader() {
   // Failed changes whose dialog was closed before the answer came, each with
   // its card as it was before the change.
   const [lateErrors, setLateErrors] = useState<
-    { card: Card; message: string }[]
+    { key: string; card: Card; message: string; fromMove: boolean }[]
   >([]);
   // The dialog open now, for a write that answers after its own was closed.
   const openDialog = useRef<OpenDialog | null>(null);
@@ -139,6 +144,10 @@ export function BoardLoader() {
 
   // Only the latest read is applied.
   const latestRead = useRef(0);
+  const newestRead = useRef<{
+    read: number;
+    result: Promise<CardWithHistory[] | undefined>;
+  }>(null);
   // What had focus before a change from elsewhere was rendered.
   const focused = useRef<HTMLElement>(null);
 
@@ -147,36 +156,47 @@ export function BoardLoader() {
   const [, setExternalChanges] = useState(0);
 
   // Reads the cards again. A successful read also ends an earlier failure.
-  // Returns the cards read, or undefined when the read failed or a later one
-  // took its place.
-  const refresh = useCallback(async (external = false): Promise<
+  // Returns the cards read, or undefined when the read failed. When a later
+  // read took its place, waits for that one and returns what it returns, so a
+  // caller goes on only once the board is as new as its own change.
+  const refresh = useCallback((external = false): Promise<
     CardWithHistory[] | undefined
   > => {
     const read = ++latestRead.current;
-    try {
-      const { cards: next, unreadable: invalid } =
-        await getCardStore().readBoard();
-      if (read !== latestRead.current) return;
-      if (external) {
-        focused.current = document.activeElement as HTMLElement | null;
-        // A card moved here earlier must not take focus if it mounts again.
-        setMovedId(undefined);
-        setExternalChanges((count) => count + 1);
+    // Nothing, if no later read was started: the board is gone.
+    const later = () =>
+      newestRead.current?.read === read
+        ? undefined
+        : newestRead.current?.result;
+    const run = async () => {
+      try {
+        const { cards: next, unreadable: invalid } =
+          await getCardStore().readBoard();
+        if (read !== latestRead.current) return later();
+        if (external) {
+          focused.current = document.activeElement as HTMLElement | null;
+          // A card moved here earlier must not take focus if it mounts again.
+          setMovedId(undefined);
+          setExternalChanges((count) => count + 1);
+        }
+        setCards(next);
+        setSkipped(invalid);
+        setLoadError("");
+        setUnreadable(false);
+        return next;
+      } catch (error) {
+        if (read !== latestRead.current) return later();
+        if (external) {
+          focused.current = document.activeElement as HTMLElement | null;
+          setExternalChanges((count) => count + 1);
+        }
+        setLoadError(describe(error, LOAD_FAILED));
+        setUnreadable(error instanceof UnreadableDataError);
       }
-      setCards(next);
-      setSkipped(invalid);
-      setLoadError("");
-      setUnreadable(false);
-      return next;
-    } catch (error) {
-      if (read !== latestRead.current) return;
-      if (external) {
-        focused.current = document.activeElement as HTMLElement | null;
-        setExternalChanges((count) => count + 1);
-      }
-      setLoadError(describe(error, LOAD_FAILED));
-      setUnreadable(error instanceof UnreadableDataError);
-    }
+    };
+    const result = run();
+    newestRead.current = { read, result };
+    return result;
   }, []);
 
   useEffect(() => {
@@ -268,7 +288,14 @@ export function BoardLoader() {
         setActionError(describe(error, failure, changed));
       } else {
         const message = describe(error, failure, changedAfterClose);
-        setLateErrors((earlier) => [...earlier, { card, message }]);
+        const late = {
+          key: crypto.randomUUID(),
+          card,
+          message,
+          // Only a move starts with no dialog.
+          fromMove: from === null,
+        };
+        setLateErrors((earlier) => [...earlier, late]);
       }
     };
 
@@ -322,7 +349,7 @@ export function BoardLoader() {
   const save = (card: Card, edits?: CardEdits) =>
     once(dialog, () => saveCard(card, edits));
 
-  async function remove(card: Card) {
+  async function removeCard(card: Card) {
     const failure = "Could not delete the card. Check your connection and try again.";
     const removed = await write(
       () => getCardStore().deleteCard(card.id, shown(card.id) ?? card),
@@ -341,21 +368,39 @@ export function BoardLoader() {
     closeIfOpen(dialog);
   }
 
-  // The menu and drag and drop both end up here.
-  async function moveCard(id: string, status: Status) {
+  const remove = (card: Card) => once(dialog, () => removeCard(card));
+
+  async function sendMove(id: string, status: Status) {
     const card = shown(id);
     if (!card) return;
+    // This move supersedes an earlier failed move of the same card, and no
+    // other failure.
+    setLateErrors((earlier) =>
+      earlier.filter((late) => !(late.fromMove && late.card.id === id)),
+    );
+    const failure =
+      "Could not move the card. Check your connection, or reload the page to check that the card is still there.";
+    const changed =
+      "This card was moved or changed elsewhere. Nothing was moved. The board now shows where it is.";
     const moved = await write(
       () => getCardStore().moveCard(id, status, card.status),
-      "Could not move the card. Check your connection, or reload the page to check that the card is still there.",
-      "This card was moved or changed elsewhere. Nothing was moved. The board now shows where it is.",
+      failure,
+      changed,
+      // A move starts with no dialog, so one open now is newer.
+      reportFrom(null, card, failure, changed, changed),
     );
     if (!moved) return;
     setMovedId(id);
-    // The card is about to leave the view, so give focus a place to go.
-    if (!statuses.includes(status)) filterSelect.current?.focus();
+    // The card is about to leave the view, so give focus a place to go, unless
+    // a dialog has it.
+    if (!statuses.includes(status) && !inDialog()) filterSelect.current?.focus();
     await refresh();
   }
+
+  // The menu and drag and drop both end up here. Keyed by card: until this move
+  // is read back, another one would start from the column the card has left.
+  const moveCard = (id: string, status: Status) =>
+    once(moveKey(id), () => sendMove(id, status));
 
   return (
     <>
@@ -421,13 +466,12 @@ export function BoardLoader() {
           {loadError || actionError}
         </p>
       )}
-      {lateErrors.map(({ card, message }, index) => {
+      {lateErrors.map(({ key, card, message }) => {
         // Named as the board has it now, if it is still there.
         const { company, role } = shown(card.id) ?? card;
         return (
           <p
-            // Only ever added to or emptied.
-            key={index}
+            key={key}
             role="alert"
             className="mb-4 text-sm text-red-600 dark:text-red-400"
           >
@@ -468,6 +512,7 @@ export function BoardLoader() {
           statuses={statuses}
           loading={!cards}
           onMove={moveCard}
+          isMoving={(id) => running.has(moveKey(id))}
           movedId={movedId}
           today={today}
           onEdit={(card) =>
@@ -496,6 +541,7 @@ export function BoardLoader() {
         <DeleteConfirm
           card={cards?.find((c) => c.id === dialog.card.id) ?? dialog.card}
           error={actionError}
+          deleting={running.has(dialog)}
           onConfirm={() => remove(dialog.card)}
           onCancel={close}
         />

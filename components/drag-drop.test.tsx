@@ -6,7 +6,7 @@ import { BoardLoader } from "@/components/board-loader";
 import { getCardStore } from "@/lib/storage";
 import { withTestCardStore } from "@/test/card-store-harness";
 
-withTestCardStore();
+const harness = withTestCardStore();
 
 // jsdom has no layout, so capture the drop handler and call it directly.
 let drop: (event: DragEndEvent) => void;
@@ -42,4 +42,41 @@ describe("drag and drop", () => {
     expect(await within(offer).findByText("Acme")).toBeInTheDocument();
     expect(((await getCardStore().listCards()).find((c) => c.id === "1"))?.status).toBe("Offer");
   });
+
+  it.each(["Offer", "Applied"])(
+    "sends one move for a second drop, on %s, while the first runs",
+    async (second) => {
+      await getCardStore().addCard({
+        id: "1",
+        company: "Acme",
+        role: "Engineer",
+        link: "",
+        notes: "",
+        status: "Saved",
+      });
+      const send = harness.transport.moveCard;
+      let answer!: () => void;
+      const slow = new Promise<void>((resolve) => (answer = resolve));
+      const spy = vi
+        .spyOn(harness.transport, "moveCard")
+        .mockImplementation(async (...args) => {
+          await slow;
+          return send(...args);
+        });
+      render(<BoardLoader />);
+      await screen.findByText("Acme");
+      const to = (id: string) =>
+        act(async () => {
+          drop({ active: { id: "1" }, over: { id } } as DragEndEvent);
+        });
+      await to("Offer");
+      await to(second);
+      await act(async () => answer());
+      await act(() => new Promise((r) => setTimeout(r, 50)));
+
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect((await getCardStore().listCards())[0].status).toBe("Offer");
+    },
+  );
 });
