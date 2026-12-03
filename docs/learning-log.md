@@ -389,3 +389,10 @@ export default defineConfig({
 - I had to correct: nothing from the user.
 - Changed in the workflow because of it: none.
 - Would do differently: check an audit issue against the latest master before assigning it.
+## #96 Size limit message (2026-12-03)
+
+- Asked for: delegate the audit issues; random server ports, stopped afterwards.
+- Claude did: Sonnet at medium effort; most claims were already fixed by #86.
+- I had to correct: the user asked for separate ports so parallel agents stop blocking each other.
+- Changed in the workflow because of it: `E2E_PORT` and a port rule.
+- Would do differently: follow the next action each error message suggests, in a test.
