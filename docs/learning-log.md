@@ -396,3 +396,11 @@ export default defineConfig({
 - I had to correct: the user asked for separate ports so parallel agents stop blocking each other.
 - Changed in the workflow because of it: `E2E_PORT` and a port rule.
 - Would do differently: follow the next action each error message suggests, in a test.
+
+## #95 Double save (2026-12-03)
+
+- Asked for: delegate the audit issues.
+- Claude did: Sonnet at medium effort; two review rounds widened the fix to late answers.
+- I had to correct: nothing from the user.
+- Changed in the workflow because of it: none.
+- Would do differently: ask what happens when the answer arrives after the user has moved on.
