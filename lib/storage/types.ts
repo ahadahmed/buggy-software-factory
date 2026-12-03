@@ -71,6 +71,8 @@ export type Backup =
       // Entries in the file that restore refuses: not valid cards, or a
       // repeated id. Any of them makes the whole file unrestorable as it is.
       unrestorable: number;
+      // The file is larger than a restore takes (see MAX_BACKUP_BYTES).
+      tooLarge: boolean;
     }
   | { text: string; readable: false };
 
@@ -80,8 +82,10 @@ export type RestorePlan = {
   cards: CardWithHistory[];
   // What it replaces: counts of stored entries, or null when the stored data
   // cannot be read by this version of the app. Data from a newer version is
-  // never replaced: planning a restore over it fails instead.
-  current: { cards: number; unreadable: number } | null;
+  // never replaced: planning a restore over it fails instead. `historyLost`
+  // counts the cards on the board with history entries the file does not
+  // have for them, such as any recorded history under an older backup.
+  current: { cards: number; unreadable: number; historyLost: number } | null;
   // The backup text. It is checked again when the plan is applied.
   text: string;
   // The change token when the plan was made. Applying stops if it changed.

@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { BACKUP_APP, parseBackup, serializeBackup } from "./backup";
+import { MAX_BACKUP_BYTES } from "@/lib/card-schema";
+import {
+  BACKUP_APP,
+  backupSizeProblem,
+  parseBackup,
+  serializeBackup,
+} from "./backup";
 import { InvalidBackupError } from "./errors";
-import { CURRENT_VERSION, cardFields } from "./stored-data";
+import { CURRENT_VERSION, MAX_HISTORY, cardFields } from "./stored-data";
 import type { Card, CardWithHistory } from "./types";
 
 const card = (overrides: Partial<CardWithHistory> = {}): CardWithHistory => ({
@@ -141,6 +147,14 @@ describe("parseBackup", () => {
       /"history" entry 1 needs a status and an ISO time/,
     ],
     [
+      `a history longer than ${MAX_HISTORY} entries`,
+      file({
+        version: CURRENT_VERSION,
+        cards: [card({ history: Array.from({ length: MAX_HISTORY + 1 }, () => ({ status: "Saved", at: AT })) })],
+      }),
+      new RegExp(`"history" has more than ${MAX_HISTORY} entries`),
+    ],
+    [
       "two cards with the same id",
       file({ version: 2, cards: [card(), card({ company: "Globex" })] }),
       /Cards 1 and 2 in the file share the id "1"/,
@@ -148,5 +162,24 @@ describe("parseBackup", () => {
   ])("refuses %s", (_, text, reason) => {
     expect(() => parseBackup(text)).toThrow(InvalidBackupError);
     expect(() => parseBackup(text)).toThrow(reason);
+  });
+});
+
+describe("backupSizeProblem", () => {
+  // Text of exactly this many bytes as a server action sends it.
+  const sized = (bytes: number) => "x".repeat(bytes - 2);
+
+  it("accepts a file up to the limit, counted as sent", () => {
+    expect(backupSizeProblem(sized(MAX_BACKUP_BYTES))).toBeNull();
+  });
+
+  it("refuses a file over the limit, counting escaped quotes and line breaks", () => {
+    expect(backupSizeProblem(sized(MAX_BACKUP_BYTES + 1))).toMatch(/too large/);
+    // Each quote and line break is sent as two bytes.
+    expect(backupSizeProblem('"\n'.repeat(MAX_BACKUP_BYTES / 3))).toMatch(/too large/);
+  });
+
+  it("is checked by parseBackup before anything else", () => {
+    expect(() => parseBackup(sized(MAX_BACKUP_BYTES + 1))).toThrow(/too large/);
   });
 });

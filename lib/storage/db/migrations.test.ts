@@ -6,7 +6,6 @@ import { createClient } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
 import { afterEach, describe, expect, it } from "vitest";
 import { SqlCardStore } from "../server/sql-card-store";
-import { CURRENT_VERSION } from "../stored-data";
 import {
   applyMigrations,
   checkMigrations,
@@ -83,7 +82,9 @@ describe("applyMigrations", () => {
     await applyMigrations(db, "drizzle");
 
     expect((await client.execute("SELECT * FROM meta")).rows).toEqual([
-      expect.objectContaining({ id: 1, data_version: CURRENT_VERSION, revision: 0 }),
+      // The database format stays at version 2: the history column is only
+      // added, so versions before it keep working on the same database.
+      expect.objectContaining({ id: 1, data_version: 2, revision: 0 }),
     ]);
     await client.execute(
       "INSERT INTO cards VALUES ('1', 'Acme', 'Dev', '', '', 'Saved', NULL, 1, '[]')",
@@ -129,7 +130,7 @@ describe("applyMigrations", () => {
     await applyMigrations(db, "drizzle");
 
     expect((await client.execute("SELECT * FROM meta")).rows).toEqual([
-      expect.objectContaining({ id: 1, data_version: CURRENT_VERSION, revision: 7 }),
+      expect.objectContaining({ id: 1, data_version: 2, revision: 7 }),
     ]);
     expect((await new SqlCardStore(db).readBoard()).cards).toEqual([
       {

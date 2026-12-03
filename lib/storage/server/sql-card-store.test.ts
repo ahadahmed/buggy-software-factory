@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createTestDatabase, type TestDatabase } from "@/test/test-database";
+import { createTestDatabase, TEST_TIME, type TestDatabase } from "@/test/test-database";
 import {
   CardChangedError,
   CardNotFoundError,
@@ -10,7 +10,14 @@ import {
   NewerDataError,
   UnreadableDataError,
 } from "../errors";
-import { CURRENT_VERSION, cardFields } from "../stored-data";
+import { MAX_BACKUP_BYTES } from "@/lib/card-schema";
+import { backupSizeProblem } from "../backup";
+import {
+  CURRENT_VERSION,
+  DATABASE_VERSION,
+  MAX_HISTORY,
+  cardFields,
+} from "../stored-data";
 import type { Card, CardWithHistory } from "../types";
 
 const card = (overrides: Partial<Card> = {}): Card => ({
@@ -272,7 +279,7 @@ describe("backup and restore", () => {
     try {
       const plan = await other.store.planRestore(text);
       expect(plan.cards.map(withoutHistory)).toEqual(cards);
-      expect(plan.current).toEqual({ cards: 0, unreadable: 0 });
+      expect(plan.current).toEqual({ cards: 0, unreadable: 0, historyLost: 0 });
       expect((await other.store.readBoard()).cards).toEqual([]);
       await other.store.applyRestore(plan.text, plan.snapshot);
       expect((await other.store.readBoard()).cards).toEqual(
@@ -289,7 +296,7 @@ describe("backup and restore", () => {
     await insertRow("bad", "Ghosted");
     const before = await everything();
     const plan = await store().planRestore(backupOf([card({ id: "9" })]));
-    expect(plan.current).toEqual({ cards: 2, unreadable: 1 });
+    expect(plan.current).toEqual({ cards: 2, unreadable: 1, historyLost: 2 });
     expect(plan.cards).toEqual([{ ...card({ id: "9" }), history: [] }]);
     expect(await everything()).toEqual(before);
   });
@@ -567,7 +574,7 @@ describe("status history", () => {
     await expect(store().moveCard("1", "Interview", "Offer")).rejects.toThrow(
       NewerDataError,
     );
-    await sql(`UPDATE meta SET data_version = ${CURRENT_VERSION}`);
+    await sql(`UPDATE meta SET data_version = ${DATABASE_VERSION}`);
     expect((await everything()).cards).toEqual(before.cards);
   });
 
@@ -694,5 +701,118 @@ describe("status history", () => {
     const backup = await store().exportBackup();
     expect(backup).toMatchObject({ readable: true, unrestorable: 2 });
     expect(JSON.parse(backup.text).cards[0].history).toBe("not json");
+  });
+});
+
+describe("versions before the history, on the same database", () => {
+  it("leave the data version at 2, so they keep reading and writing", async () => {
+    expect(DATABASE_VERSION).toBe(2);
+    expect((await sql("SELECT data_version FROM meta")).rows[0].data_version).toBe(2);
+  });
+
+  it("move a card without an entry; this version shows it and appends on the next move", async () => {
+    await store().addCard(card());
+    // What a version before the history runs for a move.
+    await sql("UPDATE cards SET status = 'Offer' WHERE id = '1' AND status = 'Saved'");
+    const [shown] = (await store().readBoard()).cards;
+    expect(shown.status).toBe("Offer");
+    expect(shown.history).toEqual([{ status: "Saved", at: TEST_TIME }]);
+    test.setTime("2026-12-05T09:00:00.000Z");
+    await store().moveCard("1", "Rejected", "Offer");
+    expect(await histories()).toEqual({
+      "1": [
+        { status: "Saved", at: TEST_TIME },
+        { status: "Rejected", at: "2026-12-05T09:00:00.000Z" },
+      ],
+    });
+  });
+
+  it("empty the history with a restore, as they insert rows without it", async () => {
+    await store().addCard(card());
+    // What a version before the history runs for a restore.
+    await sql("DELETE FROM cards");
+    await sql(
+      "INSERT INTO cards (id, company, role, link, notes, status, follow_up_date, position) VALUES ('1', 'Acme', 'Engineer', 'https://example.com/job', '', 'Saved', NULL, 1)",
+    );
+    expect(await histories()).toEqual({ "1": [] });
+  });
+});
+
+describe("history a restore would lose", () => {
+  it("counts the cards whose recorded entries the file does not have", async () => {
+    await store().addCard(card());
+    await store().addCard(card({ id: "2" }));
+    const now = (await store().exportBackup()).text;
+    expect((await store().planRestore(now)).current?.historyLost).toBe(0);
+
+    test.setTime("2026-12-05T09:00:00.000Z");
+    await store().moveCard("1", "Offer", "Saved");
+    // The earlier file lacks card 1's newest entry.
+    expect((await store().planRestore(now)).current?.historyLost).toBe(1);
+    // An older format has no history at all.
+    expect(
+      (await store().planRestore(backupOf([card(), card({ id: "2" })], 2))).current
+        ?.historyLost,
+    ).toBe(2);
+    // A card the file does not have loses its history too.
+    expect((await store().planRestore(backupOf([], 2))).current?.historyLost).toBe(2);
+    // Cards without history lose nothing.
+    await sql("UPDATE cards SET history = '[]'");
+    expect((await store().planRestore(backupOf([], 2))).current?.historyLost).toBe(0);
+  });
+});
+
+describe("history size", () => {
+  // A history of `count` entries, alternating Saved and Applied, one minute
+  // apart.
+  const longHistory = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      status: i % 2 === 0 ? ("Saved" as const) : ("Applied" as const),
+      at: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(),
+    }));
+
+  it(`keeps the latest ${MAX_HISTORY} entries of a card, dropping the oldest`, async () => {
+    await store().addCard(card());
+    await sql(`UPDATE cards SET history = '${JSON.stringify(longHistory(MAX_HISTORY))}'`);
+    await sql("UPDATE cards SET status = 'Applied'");
+    test.setTime("2026-12-05T09:00:00.000Z");
+    await store().moveCard("1", "Offer", "Applied");
+    const history = (await histories())["1"];
+    expect(history).toHaveLength(MAX_HISTORY);
+    expect(history[0]).toEqual(longHistory(MAX_HISTORY)[1]);
+    expect(history.at(-1)).toEqual({ status: "Offer", at: "2026-12-05T09:00:00.000Z" });
+  });
+
+  // Many cards, each with the longest history kept.
+  async function boardOf(cards: number) {
+    const history = JSON.stringify(longHistory(MAX_HISTORY));
+    for (let i = 0; i < cards; i++) {
+      await sql(
+        `INSERT INTO cards VALUES ('${i}', 'Company ${i}', 'Engineer', '', '', 'Applied', NULL, ${i}, '${history}')`,
+      );
+    }
+  }
+
+  it("restores a board whose cards all have the longest history", async () => {
+    await boardOf(150);
+    const backup = await store().exportBackup();
+    expect(backup).toMatchObject({ readable: true, tooLarge: false });
+    expect(backupSizeProblem(backup.text)).toBeNull();
+    const before = await store().readBoard();
+
+    await sql("DELETE FROM cards");
+    const plan = await store().planRestore(backup.text);
+    await store().applyRestore(plan.text, plan.snapshot);
+    expect((await store().readBoard()).cards).toEqual(before.cards);
+  });
+
+  it("says when a backup is too large to restore, and refuses to restore it", async () => {
+    await boardOf(250);
+    const backup = await store().exportBackup();
+    expect(backup).toMatchObject({ readable: true, tooLarge: true });
+    expect(new TextEncoder().encode(JSON.stringify(backup.text)).length).toBeGreaterThan(
+      MAX_BACKUP_BYTES,
+    );
+    await expect(store().planRestore(backup.text)).rejects.toThrow(InvalidBackupError);
   });
 });

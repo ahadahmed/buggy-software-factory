@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BoardLoader } from "@/components/board-loader";
+import { MAX_BACKUP_BYTES } from "@/lib/card-schema";
 import { getCardStore, type Card } from "@/lib/storage";
 import { withTestCardStore } from "@/test/card-store-harness";
 import { TEST_TIME } from "@/test/test-database";
@@ -127,6 +128,24 @@ describe("Download backup", () => {
     expect(await everything()).toEqual(before);
   });
 
+  it("warns when the backup is too large to restore", async () => {
+    // Long notes, each within the limit, add up to more than a restore takes.
+    const notes = "x".repeat(19_000);
+    const count = Math.ceil(MAX_BACKUP_BYTES / notes.length) + 1;
+    for (let i = 0; i < count; i++) {
+      await harness.sql(
+        `INSERT INTO cards VALUES ('${i}', 'Co ${i}', 'Dev', '', '${notes}', 'Saved', NULL, ${i}, '[]')`,
+      );
+    }
+    render(<BoardLoader />);
+    await screen.findByText("Co 0");
+    click("Download backup");
+    await waitFor(() => expect(downloaded).toBeDefined());
+    expect(screen.getByRole("status", { name: "Backup notice" })).toHaveTextContent(
+      "This backup is larger than Restore backup takes, so it cannot be restored as one file. Keep it as a copy of your cards.",
+    );
+  });
+
   it("says so when the server cannot be reached", async () => {
     render(<BoardLoader />);
     await screen.findByRole("button", { name: "Add your first card" });
@@ -179,6 +198,9 @@ describe("Restore backup", () => {
     expect(dialog).toHaveTextContent(
       "They replace the 1 card on the shared board and 1 saved entry that could not be read.",
     );
+    expect(dialog).toHaveTextContent(
+      "Restoring loses the status history recorded for 1 card on the board: backup.json does not have it.",
+    );
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
 
     expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -186,7 +208,35 @@ describe("Restore backup", () => {
     expect(screen.getByText("Acme")).toBeInTheDocument();
   });
 
+  it("warns about no history when the file keeps all of it", async () => {
+    await getCardStore().addCard(card());
+    render(<BoardLoader />);
+    await screen.findByText("Acme");
+    const { text } = await getCardStore().exportBackup();
+    chooseFile(text);
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("backup.json has 1 card.");
+    expect(dialog).not.toHaveTextContent("status history");
+  });
+
+  it("warns when an older backup replaces cards that have history", async () => {
+    await getCardStore().addCard(card());
+    await getCardStore().addCard(card({ id: "2", company: "Globex" }));
+    render(<BoardLoader />);
+    await screen.findByText("Globex");
+    chooseFile(backupOf([card(), card({ id: "2", company: "Globex" })], 2), "old.json");
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent(
+      "Restoring loses the status history recorded for 2 cards on the board: old.json does not have it.",
+    );
+  });
+
   it.each([
+    [
+      "is too large to restore",
+      backupOf([card()]).padEnd(MAX_BACKUP_BYTES + 1),
+      "too large",
+    ],
     ["is not JSON", "hello", "not valid JSON"],
     ["is cut off", backupOf([card(), card({ id: "2" })]).slice(0, 40), "not valid JSON"],
     ["has no card list", JSON.stringify({ version: 2 }), "no list of cards"],

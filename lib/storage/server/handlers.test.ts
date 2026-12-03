@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestDatabase, TEST_TIME, type TestDatabase } from "@/test/test-database";
 import type { Card } from "../types";
+import { MAX_BACKUP_BYTES } from "@/lib/card-schema";
 import { cardHandlers, LIMITS } from "./handlers";
 
 const card = (overrides: Partial<Card> = {}): Card => ({
@@ -256,6 +257,17 @@ describe("restore", () => {
       error: "invalid-backup",
       message:
         "Card 2 in the file (Globex, Designer) has notes longer than 20,000 characters, the most this app keeps. Shorten them in the file, then restore it again.",
+    };
+    expect(await handlers.planRestore(text)).toEqual(expected);
+    expect(await handlers.applyRestore(text, "x")).toEqual(expected);
+  });
+
+  it("refuses a file larger than a restore takes, with the reason", async () => {
+    const text = backupOf([card({ notes: "x".repeat(LIMITS.notes) })]).padEnd(MAX_BACKUP_BYTES + 1);
+    const expected = {
+      ok: false,
+      error: "invalid-backup",
+      message: expect.stringContaining("too large"),
     };
     expect(await handlers.planRestore(text)).toEqual(expected);
     expect(await handlers.applyRestore(text, "x")).toEqual(expected);

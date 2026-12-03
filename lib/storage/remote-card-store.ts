@@ -1,4 +1,5 @@
-import { serializeBackup } from "./backup";
+import { backupSizeProblem, serializeBackup } from "./backup";
+import { InvalidBackupError } from "./errors";
 import type { CardStore } from "./card-store";
 import { cardFields } from "./stored-data";
 import { unwrap, type Result } from "./result";
@@ -95,6 +96,9 @@ export class RemoteCardStore implements CardStore {
   }
 
   async planRestore(backup: string): Promise<RestorePlan> {
+    // The server would refuse the request before reading it, with no reason.
+    const tooLarge = backupSizeProblem(backup);
+    if (tooLarge) throw new InvalidBackupError(tooLarge);
     return unwrap(await this.transport.planRestore(backup));
   }
 

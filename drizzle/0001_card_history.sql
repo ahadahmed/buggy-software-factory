@@ -1,7 +1,5 @@
 -- Each card's status history (#86). Cards already stored start with an empty
--- list: no past entries are made up.
+-- list: no past entries are made up. Only a column is added and the data
+-- version stays at 2, so versions before the history keep working on this
+-- database; they record no history and their restores leave it empty.
 ALTER TABLE `cards` ADD `history` text DEFAULT '[]' NOT NULL;
---> statement-breakpoint
--- Added by hand: card format version 3. Versions before the history then
--- refuse every change instead of moving cards without recording it.
-UPDATE `meta` SET `data_version` = 3 WHERE `id` = 1;

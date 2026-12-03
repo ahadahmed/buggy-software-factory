@@ -31,8 +31,15 @@ export async function planRestoreAction(text: unknown) {
   return handlers.planRestore(text);
 }
 
-export async function applyRestoreAction(text: unknown, snapshot: unknown) {
-  return handlers.applyRestore(text, snapshot);
+// Takes { text, snapshot } as one argument: React counts the characters of
+// strings in a list of several arguments toward a limit of a million, which a
+// large backup passes. Tabs opened before this change send (text, snapshot).
+export async function applyRestoreAction(request: unknown, snapshot?: unknown) {
+  if (request !== null && typeof request === "object" && "text" in request) {
+    const plan = request as { text: unknown; snapshot?: unknown };
+    return handlers.applyRestore(plan.text, plan.snapshot);
+  }
+  return handlers.applyRestore(request, snapshot);
 }
 
 export async function importCardsAction(cards: unknown) {

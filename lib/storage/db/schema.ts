@@ -20,9 +20,10 @@ export const cards = sqliteTable("cards", {
 });
 
 // A single row (id 1).
-// - dataVersion: the card format the stored data is in, the same number as
-//   CURRENT_VERSION in stored-data.ts. A newer app raises it only for a change
-//   older versions must not write through; they then refuse every change.
+// - dataVersion: the database format, DATABASE_VERSION in stored-data.ts (not
+//   the backup format, CURRENT_VERSION). A newer app raises it only for a
+//   change older versions must not write through; they then refuse every
+//   change. The history column did not raise it.
 // - revision: raised by triggers on every insert, update and delete of a card
 //   (see the first migration), so a client can tell that something changed.
 export const meta = sqliteTable("meta", {

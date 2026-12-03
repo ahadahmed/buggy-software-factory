@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { BoardLoader } from "@/components/board-loader";
 import { CardForm } from "@/components/card-form";
 import { getCardStore, type Card } from "@/lib/storage";
+import { MAX_HISTORY } from "@/lib/storage/stored-data";
 import { withTestCardStore } from "@/test/card-store-harness";
 import { TEST_TIME } from "@/test/test-database";
 
@@ -72,7 +73,7 @@ describe("CardForm history", () => {
 
   it("lists the entries oldest first, with their times, in a list keyboard users can reach", () => {
     render(
-      <CardForm card={card} history={history} onSave={() => {}} onCancel={() => {}} />,
+      <CardForm card={card} current={{ ...card, history }} onSave={() => {}} onCancel={() => {}} />,
     );
     expect(shownHistory()).toEqual([
       ["Saved", TEST_TIME],
@@ -86,10 +87,45 @@ describe("CardForm history", () => {
   });
 
   it("says when a card has no recorded history", () => {
-    render(<CardForm card={card} history={[]} onSave={() => {}} onCancel={() => {}} />);
+    render(<CardForm card={card} current={{ ...card, history: [] }} onSave={() => {}} onCancel={() => {}} />);
     expect(screen.queryByRole("list", { name: "Status history" })).toBeNull();
     expect(
       screen.getByText("No status changes recorded for this card yet."),
+    ).toBeInTheDocument();
+  });
+
+  it("says when the history misses the move to where the card is now", () => {
+    // Moved to Offer, then to Rejected by a version that records nothing.
+    render(
+      <CardForm
+        card={card}
+        current={{ ...card, status: "Rejected", history }}
+        onSave={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    expect(
+      screen.getByText(
+        "Moves made by an earlier version of this app were not recorded, so this history may miss some.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("gives no such note when the last entry is where the card is", () => {
+    render(
+      <CardForm card={card} current={{ ...card, status: "Offer", history }} onSave={() => {}} onCancel={() => {}} />,
+    );
+    expect(screen.queryByText(/were not recorded/)).toBeNull();
+    expect(screen.queryByText(/Only the latest/)).toBeNull();
+  });
+
+  it(`says that only the latest ${MAX_HISTORY} changes are kept when it is full`, () => {
+    const full = Array.from({ length: MAX_HISTORY }, () => ({ status: "Saved" as const, at: TEST_TIME }));
+    render(
+      <CardForm card={card} current={{ ...card, history: full }} onSave={() => {}} onCancel={() => {}} />,
+    );
+    expect(
+      screen.getByText(`Only the latest ${MAX_HISTORY} status changes are kept.`),
     ).toBeInTheDocument();
   });
 
@@ -101,14 +137,14 @@ describe("CardForm history", () => {
 
   it("does not take focus from the first field when editing", () => {
     render(
-      <CardForm card={card} history={history} onSave={() => {}} onCancel={() => {}} />,
+      <CardForm card={card} current={{ ...card, history }} onSave={() => {}} onCancel={() => {}} />,
     );
     expect(screen.getByLabelText("Company")).toHaveFocus();
   });
 
   it("wraps Tab from the last button back to the first field", () => {
     render(
-      <CardForm card={card} history={history} onSave={() => {}} onCancel={() => {}} />,
+      <CardForm card={card} current={{ ...card, history }} onSave={() => {}} onCancel={() => {}} />,
     );
     const save = screen.getByRole("button", { name: "Save" });
     save.focus();

@@ -1,3 +1,4 @@
+import { MAX_BACKUP_BYTES } from "@/lib/card-schema";
 import { InvalidBackupError, NewerDataError } from "./errors";
 import { CURRENT_VERSION, cardProblem, migrate } from "./stored-data";
 import type { CardWithHistory } from "./types";
@@ -16,6 +17,15 @@ export function serializeBackup(entries: unknown[]): string {
   )}\n`;
 }
 
+// Why a backup file is too large to restore, or null. It counts what a server
+// action sends: the text as a JSON string, in UTF-8.
+export function backupSizeProblem(text: string): string | null {
+  const bytes = new TextEncoder().encode(JSON.stringify(text)).length;
+  return bytes > MAX_BACKUP_BYTES
+    ? `The file is too large to restore at once (the limit is about ${(MAX_BACKUP_BYTES / 1000).toLocaleString("en-US")} KB).`
+    : null;
+}
+
 // Reads a backup file, upgrading older versions (their cards get an empty
 // status history). The whole file must be valid: any problem throws
 // InvalidBackupError with a message for the user, and no part of the file is
@@ -24,6 +34,8 @@ export function parseBackup(text: string): {
   version: number;
   cards: CardWithHistory[];
 } {
+  const tooLarge = backupSizeProblem(text);
+  if (tooLarge) throw new InvalidBackupError(tooLarge);
   let raw: unknown;
   try {
     raw = JSON.parse(text);

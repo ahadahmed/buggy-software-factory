@@ -1,5 +1,5 @@
 import { createClient } from "@libsql/client";
-import { CURRENT_VERSION } from "../lib/storage/stored-data";
+import { DATABASE_VERSION } from "../lib/storage/stored-data";
 
 // The database file the locally served app uses during end-to-end runs. Never
 // local.db, so a run does not touch cards kept for `npm run dev`.
@@ -23,5 +23,5 @@ export async function localSql(...statements: string[]): Promise<void> {
 export const resetLocalDatabase = () =>
   localSql(
     "DELETE FROM cards",
-    `UPDATE meta SET data_version = ${CURRENT_VERSION}`,
+    `UPDATE meta SET data_version = ${DATABASE_VERSION}`,
   );

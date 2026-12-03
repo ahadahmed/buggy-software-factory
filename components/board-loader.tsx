@@ -383,9 +383,9 @@ export function BoardLoader() {
         <CardForm
           card={dialog.type === "edit" ? dialog.card : undefined}
           // The latest read, so a move made elsewhere shows while it is open.
-          history={
+          current={
             dialog.type === "edit"
-              ? (shown(dialog.card.id) ?? dialog.card).history
+              ? (shown(dialog.card.id) ?? dialog.card)
               : undefined
           }
           error={actionError}

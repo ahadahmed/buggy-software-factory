@@ -8,7 +8,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BoardLoader } from "@/components/board-loader";
 import { getCardStore, type Card } from "@/lib/storage";
-import { CURRENT_VERSION } from "@/lib/storage/stored-data";
+import { DATABASE_VERSION } from "@/lib/storage/stored-data";
 import { withTestCardStore } from "@/test/card-store-harness";
 
 const harness = withTestCardStore();
@@ -52,7 +52,7 @@ const elsewhere = (change: () => unknown) =>
 const server = () => harness.database.store;
 const sql = (statement: string) => () => harness.sql(statement);
 const unreadable = sql("UPDATE meta SET data_version = 'x'");
-const readable = sql(`UPDATE meta SET data_version = ${CURRENT_VERSION}`);
+const readable = sql(`UPDATE meta SET data_version = ${DATABASE_VERSION}`);
 
 // fireEvent.click does not focus, so focus first, as a keyboard user would.
 function press(element: HTMLElement) {

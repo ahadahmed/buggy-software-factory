@@ -6,14 +6,25 @@ import {
   type StoredData,
 } from "./types";
 
-// Current version of the card format: in backup files, in browser storage from
-// before the database, and in the database's meta.data_version. Bump it only
-// for a change older versions must not write through (they then refuse every
-// change), add a matching step to `migrations`, and add a Drizzle migration
-// that sets meta.data_version to it. Additive database changes need no bump.
-// Version 3 added each card's status history: older versions would move cards
-// without recording it, or restore a backup without it, so they must refuse.
+// Current version of the card format in backup files and in browser storage
+// from before the database. Bump it for any change to the shape of a card, and
+// add a matching step to `migrations`, so older versions refuse a file they
+// would read wrongly. Version 3 added each card's status history: an older
+// version would restore such a backup without it.
 export const CURRENT_VERSION = 3;
+
+// Version of the database format, in meta.data_version. It is separate from
+// CURRENT_VERSION: bump it only for a change older versions must not write
+// through (they then refuse every change), with a Drizzle migration that sets
+// it. Additive changes need no bump. The history column (#86) did not bump it,
+// so versions before the history keep working on the same database, as during
+// a deploy, after a rollback or in another branch's preview: they record no
+// history, and a restore made by them leaves every history empty.
+export const DATABASE_VERSION = 2;
+
+// The most entries a card's history keeps. A move past it drops the oldest,
+// so a card cannot grow its history, the board or a backup without bound.
+export const MAX_HISTORY = 100;
 
 // migrations[v] turns data at version v into version v + 1.
 // Version 0 is the unversioned shape: either a bare array of cards or an
@@ -116,6 +127,9 @@ export function cardProblem(value: unknown): string | null {
     return `"followUpDate" must be text when present`;
   }
   if (!Array.isArray(card.history)) return `"history" must be a list`;
+  if (card.history.length > MAX_HISTORY) {
+    return `"history" has more than ${MAX_HISTORY} entries`;
+  }
   const wrong = card.history.findIndex(
     (entry) =>
       !isObject(entry) ||

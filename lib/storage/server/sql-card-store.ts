@@ -1,7 +1,7 @@
 import { asc, sql, type SQL } from "drizzle-orm";
 import type { LibSQLDatabase } from "drizzle-orm/libsql";
 import { MAX_CARDS } from "@/lib/card-schema";
-import { parseBackup, serializeBackup } from "../backup";
+import { backupSizeProblem, parseBackup, serializeBackup } from "../backup";
 import { cards, meta } from "../db/schema";
 import {
   CardChangedError,
@@ -11,7 +11,11 @@ import {
   NewerDataError,
   UnreadableDataError,
 } from "../errors";
-import { CURRENT_VERSION, isCard } from "../stored-data";
+import {
+  DATABASE_VERSION,
+  MAX_HISTORY,
+  isCard,
+} from "../stored-data";
 import {
   STATUSES,
   type Backup,
@@ -34,7 +38,7 @@ const FIELDS = ["company", "role", "link", "notes", "followUpDate"] as const;
 
 // SQL true when the stored data is in the format this version writes. Every
 // write includes it, so a write never lands in data a newer version changed.
-const writable = sql`(SELECT ${meta.dataVersion} FROM ${meta} WHERE ${meta.id} = 1) = ${CURRENT_VERSION}`;
+const writable = sql`(SELECT ${meta.dataVersion} FROM ${meta} WHERE ${meta.id} = 1) = ${DATABASE_VERSION}`;
 
 // SQL true for a row this version shows as a card: a known status, and a
 // history that is a JSON list. (The entries are checked when read.)
@@ -127,6 +131,27 @@ const column = {
   followUpDate: cards.followUpDate,
 } as const;
 
+// How many of the stored histories have an entry that the restored card with
+// the same id does not have, or that have entries and no restored card.
+function countHistoryLost(
+  stored: { id: string; history: string }[],
+  restored: CardWithHistory[],
+): number {
+  const key = (entry: unknown) => {
+    const { status, at } = entry as HistoryEntry;
+    return JSON.stringify([status, at]);
+  };
+  const kept = new Map(
+    restored.map((card) => [card.id, new Set(card.history.map(key))]),
+  );
+  return stored.filter(({ id, history }) => {
+    const entries = readHistory(history);
+    if (!Array.isArray(entries) || entries.length === 0) return false;
+    const keep = kept.get(id);
+    return !keep || entries.some((entry) => !keep.has(key(entry)));
+  }).length;
+}
+
 // A change token: differs after any change to the cards or the meta row.
 const tokenOf = (row: MetaRow | undefined) => JSON.stringify(row ?? null);
 
@@ -138,12 +163,12 @@ function checkMeta(row: MetaRow | undefined): void {
       "Stored data cannot be read. Refusing to overwrite it.",
     );
   }
-  if (version > CURRENT_VERSION) {
+  if (version > DATABASE_VERSION) {
     throw new NewerDataError(
-      `Stored data is version ${version}, newer than supported version ${CURRENT_VERSION}. Refusing to overwrite it.`,
+      `Stored data is version ${version}, newer than supported version ${DATABASE_VERSION}. Refusing to overwrite it.`,
     );
   }
-  if (version !== CURRENT_VERSION) {
+  if (version !== DATABASE_VERSION) {
     throw new UnreadableDataError(
       `Stored data is version ${version}, which this version cannot write.`,
     );
@@ -280,12 +305,18 @@ export class SqlCardStore {
   }
 
   // Moves the card, only when it is still in `from`, and appends the new status
-  // to its history unless it stays where it was.
+  // to its history unless it stays where it was. A full history drops its
+  // oldest entry first.
   async moveCard(id: string, status: Status, from: Status): Promise<string> {
+    const entry = sql`json(${JSON.stringify(this.entry(status))})`;
     const append =
       status === from
         ? sql``
-        : sql`, history = json_insert(${cards.history}, '$[#]', json(${JSON.stringify(this.entry(status))}))`;
+        : sql`, history = json_insert(
+            CASE WHEN json_array_length(${cards.history}) >= ${MAX_HISTORY}
+              THEN json_remove(${cards.history}, '$[0]')
+              ELSE ${cards.history} END,
+            '$[#]', ${entry})`;
     return this.write(
       sql`UPDATE ${cards} SET status = ${status}${append}
         WHERE ${cards.id} = ${id} AND ${cards.status} = ${from} AND ${shown} AND ${writable}`,
@@ -326,10 +357,12 @@ export class SqlCardStore {
       };
     }
     const entries = rows.map(toEntry);
+    const text = serializeBackup(entries);
     return {
       readable: true,
-      text: serializeBackup(entries),
+      text,
       unrestorable: entries.length - readable(entries).length,
+      tooLarge: backupSizeProblem(text) !== null,
     };
   }
 
@@ -337,17 +370,24 @@ export class SqlCardStore {
   // a newer version, which a restore must not overwrite.
   async planRestore(text: string): Promise<RestorePlan> {
     const { cards: restored } = parseBackup(text);
-    const [metaRows, counts] = await this.db.batch([
+    const [metaRows, counts, histories] = await this.db.batch([
       this.db.all<MetaRow>(readMeta),
       this.db.all<{ total: number; shown: number }>(
         sql`SELECT COUNT(*) AS total, COALESCE(SUM(${shown}), 0) AS shown FROM ${cards}`,
+      ),
+      this.db.all<{ id: string; history: string }>(
+        sql`SELECT ${cards.id}, ${cards.history} FROM ${cards} WHERE ${shown}`,
       ),
     ]);
     let current: RestorePlan["current"];
     try {
       checkMeta(metaRows[0]);
       const { total, shown: shownCount } = counts[0];
-      current = { cards: shownCount, unreadable: total - shownCount };
+      current = {
+        cards: shownCount,
+        unreadable: total - shownCount,
+        historyLost: countHistoryLost(histories, restored),
+      };
     } catch (error) {
       if (!(error instanceof UnreadableDataError)) throw error;
       current = null;
@@ -460,8 +500,8 @@ export class SqlCardStore {
       // Also repairs a missing or unreadable meta row. The revision always
       // moves on, so other clients see the change.
       await tx.run(sql`INSERT INTO ${meta} (id, data_version, revision)
-        VALUES (1, ${CURRENT_VERSION}, 1)
-        ON CONFLICT(id) DO UPDATE SET data_version = ${CURRENT_VERSION},
+        VALUES (1, ${DATABASE_VERSION}, 1)
+        ON CONFLICT(id) DO UPDATE SET data_version = ${DATABASE_VERSION},
           revision = CASE WHEN typeof(revision) = 'integer' THEN revision + 1 ELSE 1 END`);
       return tokenOf(await this.metaRow(tx));
     });

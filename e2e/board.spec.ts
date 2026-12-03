@@ -637,6 +637,32 @@ test.describe("on the local database only", () => {
     await expect(historyOf(page)).toHaveText(["Saved", "Offer"]);
   });
 
+  // Close to the largest file accepted, to check that the real server takes a
+  // request of that size (experimental.serverActions.bodySizeLimit).
+  test("restores a backup close to the largest accepted", async ({ page }) => {
+    const notes = "x".repeat(19_000);
+    const cards = Array.from({ length: 103 }, (_, i) => ({
+      id: `c${i}`,
+      company: `Company ${i}`,
+      role: "Engineer",
+      link: "",
+      notes,
+      status: "Saved",
+      history: [{ status: "Saved", at: "2026-12-01T09:00:00.000Z" }],
+    }));
+    const text = JSON.stringify({ app: "job-tracker", version: 3, cards }, null, 2);
+    const sent = Buffer.byteLength(JSON.stringify(text));
+    expect(sent).toBeGreaterThan(1_900_000);
+    expect(sent).toBeLessThan(2_000_000);
+
+    await chooseBackup(page, "large.json", Buffer.from(text));
+    const dialog = page.getByRole("alertdialog", { name: "Restore backup?" });
+    await expect(dialog).toContainText("large.json has 103 cards.");
+    await dialog.getByRole("button", { name: "Restore" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(column(page, "Saved").getByRole("listitem")).toHaveCount(103);
+  });
+
   test("shows no history for a card saved before it, until it moves", async ({
     page,
   }) => {

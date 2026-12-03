@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MAX_BACKUP_BYTES } from "@/lib/card-schema";
 import { withTestCardStore } from "@/test/card-store-harness";
 import { TEST_TIME } from "@/test/test-database";
 import {
@@ -72,6 +73,17 @@ describe("RemoteCardStore", () => {
     await expect(store().listCards()).rejects.toThrow(NewerDataError);
   });
 
+  it("refuses a backup too large to send, without sending it", async () => {
+    const send = vi.spyOn(harness.transport, "planRestore");
+    await expect(
+      store().planRestore("x".repeat(MAX_BACKUP_BYTES)),
+    ).rejects.toThrow(InvalidBackupError);
+    await expect(
+      store().planRestore("x".repeat(MAX_BACKUP_BYTES)),
+    ).rejects.toThrow(/too large/);
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it("reports an unexpected server failure without detail", async () => {
     vi.spyOn(harness.transport, "addCard").mockResolvedValue({
       ok: false,
@@ -85,7 +97,7 @@ describe("RemoteCardStore", () => {
   it("plans and applies a reset to an empty board", async () => {
     await store().addCard(card());
     const plan = await store().planReset();
-    expect(plan.current).toEqual({ cards: 1, unreadable: 0 });
+    expect(plan.current).toEqual({ cards: 1, unreadable: 0, historyLost: 1 });
     await store().applyRestore(plan);
     expect(await store().listCards()).toEqual([]);
   });

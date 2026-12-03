@@ -10,7 +10,7 @@ import {
 import { parseCsv } from "@/lib/csv-import";
 import { parseBackup } from "../backup";
 import { InvalidBackupError } from "../errors";
-import { cardFields, isIsoTime } from "../stored-data";
+import { MAX_HISTORY, cardFields, isIsoTime } from "../stored-data";
 import { failureOf, type Result } from "../result";
 import {
   STATUSES,
@@ -50,9 +50,9 @@ const storedCard = z.strictObject({
 
 // A status history as the server writes it. Clients never send one to be
 // stored: only a backup file brings one back.
-const history = z.array(
-  z.strictObject({ status, at: z.string().refine(isIsoTime) }),
-);
+const history = z
+  .array(z.strictObject({ status, at: z.string().refine(isIsoTime) }))
+  .max(MAX_HISTORY);
 
 // A card in a backup file.
 const backupCard = storedCard.extend({ history });
@@ -94,7 +94,8 @@ const shownCard = storedCard
   })
   .transform(cardFields);
 
-const backupText = z.string().max(LIMITS.backup);
+// Its size is checked by parseBackup, with a reason for the user.
+const backupText = z.string();
 const cardList = z.array(storedCard).max(LIMITS.cards);
 
 class InvalidInputError extends Error {}
