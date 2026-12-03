@@ -365,3 +365,11 @@ export default defineConfig({
 - I had to correct: asked that no email or personal information go into any document in the repo.
 - Changed in the workflow because of it: the handover now carries that rule.
 - Would do differently: record each feature's reviewer count in the table as it merges; the later ones are only in prose.
+
+## #85 CSV import (2026-12-03)
+
+- Asked for: build with a sub-agent, then complete the remaining tasks.
+- Claude did: Sonnet at high effort built it, resumed after a usage limit, and fixed four review findings.
+- I had to correct: nothing from the user.
+- Changed in the workflow because of it: none.
+- Would do differently: ask for a pending state on every slow step in the first prompt.
