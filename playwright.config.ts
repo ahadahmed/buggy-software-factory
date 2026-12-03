@@ -8,6 +8,9 @@ if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 // app and run it locally on its own database file.
 const baseURL = process.env.BASE_URL;
 const secret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+// Set E2E_PORT to run next to another checkout's tests.
+const port = process.env.E2E_PORT || "3200";
+const localURL = `http://localhost:${port}`;
 
 if (baseURL && !secret) {
   throw new Error(
@@ -24,15 +27,15 @@ export default defineConfig({
   fullyParallel: false,
   workers: baseURL ? undefined : 1,
   use: {
-    baseURL: baseURL ?? "http://localhost:3200",
+    baseURL: baseURL ?? localURL,
     // Locally use the installed Chrome. CI installs Playwright's Chromium.
     channel: process.env.CI ? undefined : "chrome",
   },
   webServer: baseURL
     ? undefined
     : {
-        command: "npm run build && npm run start -- --port 3200",
-        url: "http://localhost:3200",
+        command: `npm run build && npm run start -- --port ${port}`,
+        url: localURL,
         timeout: 180_000,
         env: {
           // Not "production" or "preview", so the app and the migration use
