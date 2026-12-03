@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { parseBackup } from "./backup";
 import {
+  HIDDEN_KEY,
   IMPORTED_KEY,
   STORAGE_KEY,
+  hideBrowserCards,
   markBrowserCardsImported,
   readBrowserCards,
 } from "./browser-cards";
@@ -44,7 +47,12 @@ describe("readBrowserCards", () => {
     ["version 2", { version: 2, cards: [card()] }],
   ])("reads data %s", (_, data) => {
     store(data);
-    expect(readBrowserCards()).toEqual({ readable: true, cards: [card()], unreadable: 0 });
+    expect(readBrowserCards()).toEqual({
+      readable: true,
+      cards: [card()],
+      unreadable: 0,
+      download: expect.any(String),
+    });
   });
 
   it("keeps a follow-up date and drops fields it does not store", () => {
@@ -63,7 +71,12 @@ describe("readBrowserCards", () => {
     ["a repeated id", card({ company: "Second" })],
   ])("counts but skips an entry with %s", (_, bad) => {
     store({ version: 2, cards: [card(), JSON.parse(JSON.stringify(bad))] });
-    expect(readBrowserCards()).toEqual({ readable: true, cards: [card()], unreadable: 1 });
+    expect(readBrowserCards()).toEqual({
+      readable: true,
+      cards: [card()],
+      unreadable: 1,
+      download: expect.any(String),
+    });
   });
 
   it.each([
@@ -78,8 +91,29 @@ describe("readBrowserCards", () => {
     `{"version":${CURRENT_VERSION + 1},"cards":[]}`,
   ])("says stored text %j cannot be read, and leaves it", (text) => {
     store(text);
-    expect(readBrowserCards()).toEqual({ readable: false });
+    expect(readBrowserCards()).toEqual({ readable: false, download: text });
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe(text);
+  });
+
+  it("offers every stored entry as a backup file, none shortened or dropped", () => {
+    const long = card({ id: "2", notes: "x".repeat(30_000) });
+    const bad = { ...card({ id: "bad" }), status: "Ghosted" };
+    store({ version: 1, cards: [card(), long, bad] });
+    const found = readBrowserCards();
+    expect(found?.download).toBeDefined();
+    expect(JSON.parse(found!.download)).toEqual({
+      app: "job-tracker",
+      version: CURRENT_VERSION,
+      cards: [card(), long, bad],
+    });
+  });
+
+  it("offers a backup file that Restore backup reads when every entry is valid", () => {
+    store([card(), card({ id: "2", status: "Offer" })]);
+    expect(parseBackup(readBrowserCards()!.download).cards).toEqual([
+      card(),
+      card({ id: "2", status: "Offer" }),
+    ]);
   });
 
   it("never writes the stored cards", () => {
@@ -97,6 +131,15 @@ describe("readBrowserCards", () => {
     expect(readBrowserCards()).toBeNull();
     expect(window.localStorage.getItem(IMPORTED_KEY)).not.toBeNull();
     expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY)!).cards).toEqual([card()]);
+  });
+
+  it("finds nothing once the offer was hidden, and keeps the cards", () => {
+    store({ version: 2, cards: [card()] });
+    const before = window.localStorage.getItem(STORAGE_KEY);
+    hideBrowserCards();
+    expect(readBrowserCards()).toBeNull();
+    expect(window.localStorage.getItem(HIDDEN_KEY)).not.toBeNull();
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe(before);
   });
 
   it("treats storage it cannot reach as none", () => {

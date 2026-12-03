@@ -6,6 +6,7 @@ export type { CardStore } from "./card-store";
 export * from "./types";
 export * from "./errors";
 export {
+  hideBrowserCards,
   markBrowserCardsImported,
   readBrowserCards,
   type BrowserCards,

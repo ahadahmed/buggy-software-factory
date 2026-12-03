@@ -322,7 +322,13 @@ export function BoardLoader() {
         </p>
       )}
       <BrowserImport
-        databaseEmpty={!loadError && cards?.length === 0 && skipped === 0}
+        board={
+          loadError || !cards
+            ? "unknown"
+            : cards.length === 0 && skipped === 0
+              ? "empty"
+              : "has-cards"
+        }
         onImported={async () => {
           await refresh();
         }}

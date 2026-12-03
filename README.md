@@ -17,7 +17,7 @@ Non-goals: login, multi-user support, email integration. Anything that does not 
 
 - A kanban board with five columns: Saved, Applied, Interview, Offer, Rejected.
 - A card holds company, role, posting link, notes and an optional follow-up date. Cards can be added, edited, deleted and moved between columns by drag and drop or a menu.
-- Cards are in a shared SQLite database (Turso with Drizzle ORM), so every browser sees the same board. Changes go through Next.js server actions and reads through GET route handlers, all in `lib/storage`. Cards that earlier versions kept in a browser's `localStorage` can be imported once into an empty board; the browser's copy is left as it is.
+- Cards are in a shared SQLite database (Turso with Drizzle ORM), so every browser sees the same board. Changes go through Next.js server actions and reads through GET route handlers, all in `lib/storage`. Cards that earlier versions kept in a browser's `localStorage` can be imported once into an empty board, or downloaded from that browser as a backup file; the browser's copy is left as it is.
 - Features added through the workflow: status filter, CSV export, follow-up date with an overdue badge, JSON backup and restore, a stats header, search by company or role.
 
 ## Stack
@@ -132,6 +132,7 @@ Decided on 2026-12-02 (#18): Vercel login is the only gate. The app has no passc
 - Migrations are SQL files in `drizzle/`. Change `lib/storage/db/schema.ts`, run `npm run db:generate`, and commit the result.
 - `npm run build` runs `next build`, then `scripts/migrate.mjs` on the database picked above. On Vercel, that is when a production build writes to the production database, and a preview build to the preview database, before the new deployment takes traffic. It writes only when a migration is pending. A local file is also migrated when the app first uses it.
 - Migrations may only add (tables, columns, indexes, triggers, `INSERT`). The script and a unit test refuse `DROP`, `DELETE`, `UPDATE`, `RENAME` and anything else. A change that needs a table rebuild has to be split into additive steps by hand.
+- Field lengths (for example 500 characters for company and role, 20,000 for notes) are set once in `lib/card-schema.ts`, for the form and the server.
 - Every change is conditional on what the board showed, so a stale view, in this or another browser, is refused instead of overwriting a newer change. Boards check for changes every 5 seconds while visible, and on focus.
 
 ## Open decisions

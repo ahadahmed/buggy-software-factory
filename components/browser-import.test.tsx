@@ -1,8 +1,20 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BoardLoader } from "@/components/board-loader";
+import { toIsoDate } from "@/lib/overdue";
 import { getCardStore, type Card } from "@/lib/storage";
-import { IMPORTED_KEY, STORAGE_KEY } from "@/lib/storage/browser-cards";
+import {
+  HIDDEN_KEY,
+  IMPORTED_KEY,
+  STORAGE_KEY,
+} from "@/lib/storage/browser-cards";
 import { withTestCardStore } from "@/test/card-store-harness";
 
 const harness = withTestCardStore();
@@ -10,6 +22,26 @@ const harness = withTestCardStore();
 afterEach(() => {
   window.localStorage.clear();
 });
+
+// Files the page saves, by name.
+function catchDownloads() {
+  const files = new Map<string, Blob>();
+  let blob: Blob | undefined;
+  URL.createObjectURL = (value) => {
+    blob = value as Blob;
+    return "blob:test";
+  };
+  URL.revokeObjectURL = () => {};
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(
+    function (this: HTMLAnchorElement) {
+      files.set(this.download, blob!);
+    },
+  );
+  return files;
+}
+
+const DOWNLOAD = "Download this browser's cards";
+const TODAY = toIsoDate(new Date());
 
 const card = (overrides: Partial<Card> = {}): Card => ({
   id: "1",
@@ -47,9 +79,10 @@ describe("importing this browser's cards", () => {
 
     const offer = screen.getByRole("region", { name: "Offer" });
     expect(await within(offer).findByText("Globex")).toBeInTheDocument();
-    expect(screen.getByRole("status", { name: "Import notice" })).toHaveTextContent(
-      "Imported 2 cards from this browser.",
-    );
+    const notice = screen.getByRole("status", { name: "Import notice" });
+    expect(notice).toHaveTextContent("Imported 2 cards from this browser.");
+    // The panel and its button are gone, so focus goes to what happened.
+    expect(notice).toHaveFocus();
     expect(screen.queryByRole("button", { name: IMPORT })).toBeNull();
     expect(await getCardStore().listCards()).toEqual([
       card(),
@@ -66,12 +99,45 @@ describe("importing this browser's cards", () => {
     expect(screen.queryByRole("button", { name: IMPORT })).toBeNull();
   });
 
-  it("is not offered when the shared board has cards", async () => {
+  it("is not offered when the shared board has cards, but a download is", async () => {
     keepInBrowser([card()]);
+    const before = browserCopy();
     await getCardStore().addCard(card({ id: "9", company: "Shared" }));
     await renderBoard();
     await screen.findByText("Shared");
     expect(screen.queryByRole("button", { name: IMPORT })).toBeNull();
+    expect(
+      await screen.findByText(/The shared board already has cards, so they cannot be imported/),
+    ).toBeInTheDocument();
+
+    const files = catchDownloads();
+    fireEvent.click(screen.getByRole("button", { name: DOWNLOAD }));
+    const file = files.get(`job-cards-browser-${TODAY}.json`);
+    expect(JSON.parse(await file!.text())).toMatchObject({
+      app: "job-tracker",
+      cards: [card()],
+    });
+    expect(browserCopy()).toBe(before);
+    expect(window.localStorage.getItem(IMPORTED_KEY)).toBeNull();
+    expect(window.localStorage.getItem(HIDDEN_KEY)).toBeNull();
+  });
+
+  it("can be hidden, which keeps the cards in this browser", async () => {
+    keepInBrowser([card()]);
+    const before = browserCopy();
+    await getCardStore().addCard(card({ id: "9", company: "Shared" }));
+    await renderBoard();
+    fireEvent.click(await screen.findByRole("button", { name: "Hide this message" }));
+
+    expect(screen.queryByRole("button", { name: DOWNLOAD })).toBeNull();
+    const notice = screen.getByRole("status", { name: "Import notice" });
+    expect(notice).toHaveTextContent("still stored in this browser");
+    expect(notice).toHaveFocus();
+    expect(browserCopy()).toBe(before);
+    cleanup();
+    await renderBoard();
+    await screen.findByText("Shared");
+    expect(screen.queryByRole("button", { name: DOWNLOAD })).toBeNull();
   });
 
   it("is not offered when the shared board holds only rows it cannot show", async () => {
@@ -99,6 +165,10 @@ describe("importing this browser's cards", () => {
     await renderBoard();
     expect(await screen.findByText(/they cannot be read, so they cannot be imported/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: IMPORT })).toBeNull();
+
+    const files = catchDownloads();
+    fireEvent.click(screen.getByRole("button", { name: DOWNLOAD }));
+    expect(await files.get(`job-cards-browser-raw-${TODAY}.txt`)!.text()).toBe("{not json");
     expect(browserCopy()).toBe("{not json");
   });
 
@@ -110,11 +180,15 @@ describe("importing this browser's cards", () => {
     await harness.database.store.addCard(card({ id: "9", company: "Elsewhere" }));
     fireEvent.click(button);
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
       "Cards were added to the shared board meanwhile, so nothing was imported.",
     );
+    expect(alert).toHaveTextContent(`Use ${DOWNLOAD} to keep them as a backup file.`);
     expect(await screen.findByText("Elsewhere")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: IMPORT })).toBeNull();
+    expect(screen.getByRole("button", { name: DOWNLOAD })).toBeInTheDocument();
+    await waitFor(() => expect(alert).toHaveFocus());
     expect((await getCardStore().listCards()).map((c) => c.id)).toEqual(["9"]);
     expect(browserCopy()).toBe(before);
     expect(window.localStorage.getItem(IMPORTED_KEY)).toBeNull();
@@ -127,10 +201,36 @@ describe("importing this browser's cards", () => {
     harness.failWrites();
     fireEvent.click(button);
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not import the cards.");
+    expect(screen.getByRole("button", { name: IMPORT })).toHaveFocus();
     expect(await harness.database.store.readBoard()).toMatchObject({ cards: [] });
 
     vi.restoreAllMocks();
     fireEvent.click(screen.getByRole("button", { name: IMPORT }));
     expect(await screen.findByText("Acme")).toBeInTheDocument();
+  });
+
+  it("says which card is too long, imports nothing and never shortens it", async () => {
+    const long = card({ id: "2", company: "Globex", notes: "x".repeat(20_001) });
+    keepInBrowser([card(), long]);
+    const before = browserCopy();
+    await renderBoard();
+    const importCards = vi.spyOn(harness.transport, "importCards");
+    fireEvent.click(await screen.findByRole("button", { name: IMPORT }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "Nothing was imported. Card 2 in this browser (Globex, Engineer) has notes longer than 20,000 characters, the most the shared board keeps.",
+    );
+    expect(alert).toHaveTextContent(`Use ${DOWNLOAD}`);
+    expect(alert).toHaveFocus();
+    expect(importCards).not.toHaveBeenCalled();
+    expect(await getCardStore().listCards()).toEqual([]);
+    expect(browserCopy()).toBe(before);
+
+    // The downloaded file keeps the whole card.
+    const files = catchDownloads();
+    fireEvent.click(screen.getByRole("button", { name: DOWNLOAD }));
+    const file = files.get(`job-cards-browser-${TODAY}.json`)!;
+    expect(JSON.parse(await file.text()).cards[1].notes).toHaveLength(20_001);
   });
 });

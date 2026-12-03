@@ -2,6 +2,7 @@
 
 import { useRef, useState, type ChangeEvent } from "react";
 import { Dialog } from "@/components/dialog";
+import { saveFile } from "@/components/save-file";
 import { toIsoDate } from "@/lib/overdue";
 import {
   DataChangedError,
@@ -20,16 +21,6 @@ const NEWER =
 // A restore waiting for the user to confirm it. No file name means a reset to
 // an empty board.
 type Pending = { plan: RestorePlan; fileName?: string };
-
-function saveFile(text: string, name: string, type: string) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  // Revoked on the next task, so the browser has started the download.
-  setTimeout(() => URL.revokeObjectURL(url));
-}
 
 // What a pending restore replaces, in words.
 function describePlan({ plan, fileName }: Pending): string[] {

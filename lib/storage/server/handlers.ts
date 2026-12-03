@@ -1,5 +1,12 @@
 import { z } from "zod";
-import { cardSchema } from "@/lib/card-schema";
+import {
+  CARD_LIMITS,
+  MAX_CARDS,
+  cardSchema,
+  describeCard,
+  lengthProblem,
+  pronounFor,
+} from "@/lib/card-schema";
 import { parseBackup } from "../backup";
 import { InvalidBackupError } from "../errors";
 import { failureOf, type Result } from "../result";
@@ -15,14 +22,10 @@ import type { SqlCardStore } from "./sql-card-store";
 
 // Limits on what a client may send. Server actions are public POST endpoints,
 // so nothing from the client is trusted, including the shape of a card.
+// The card limits are shared with the form (lib/card-schema.ts).
 export const LIMITS = {
-  id: 200,
-  company: 500,
-  role: 500,
-  link: 2048,
-  notes: 20_000,
-  followUpDate: 32,
-  cards: 5_000,
+  ...CARD_LIMITS,
+  cards: MAX_CARDS,
   backup: 1_000_000,
   token: 10_000,
 } as const;
@@ -42,14 +45,15 @@ const storedCard = z.strictObject({
   followUpDate: z.string().max(LIMITS.followUpDate).optional(),
 });
 
-// The form's rules, for new cards and edits.
+// The form's rules, limits included, for new cards and edits.
 const fields = cardSchema.shape;
 const date = z.iso.date();
 
 const newCard = storedCard.extend({
-  company: fields.company.pipe(z.string().max(LIMITS.company)),
-  role: fields.role.pipe(z.string().max(LIMITS.role)),
-  link: fields.link.pipe(z.string().max(LIMITS.link)),
+  company: fields.company,
+  role: fields.role,
+  link: fields.link,
+  notes: fields.notes,
   followUpDate: date.optional(),
 });
 
@@ -58,8 +62,19 @@ const edits = z.strictObject({
   company: newCard.shape.company.optional(),
   role: newCard.shape.role.optional(),
   link: newCard.shape.link.optional(),
-  notes: storedCard.shape.notes.optional(),
+  notes: newCard.shape.notes.optional(),
   followUpDate: date.nullable().optional(),
+});
+
+// A card as the board showed it, sent back with an edit or delete only to be
+// compared with the stored one. A card stored before the limits may be over
+// them and must still be editable into shape, or deletable, so each field is
+// bounded only by the size of a request.
+const shownCard = storedCard.extend({
+  company: z.string().max(LIMITS.backup),
+  role: z.string().max(LIMITS.backup),
+  link: z.string().max(LIMITS.backup),
+  notes: z.string().max(LIMITS.backup),
 });
 
 const backupText = z.string().max(LIMITS.backup);
@@ -82,10 +97,14 @@ function checkBackup(text: string): void {
     );
   }
   cards.forEach((card, index) => {
-    if (!storedCard.safeParse(stripUnknown(card)).success) {
+    const problem = lengthProblem(card);
+    if (problem) {
       throw new InvalidBackupError(
-        `Card ${index + 1} in the file has a field that is too long.`,
+        `Card ${index + 1} in the file (${describeCard(card)}) has ${problem}, the most this app keeps. Shorten ${pronounFor(problem)} in the file, then restore it again.`,
       );
+    }
+    if (!storedCard.safeParse(stripUnknown(card)).success) {
+      throw new InvalidBackupError(`Card ${index + 1} in the file is not valid.`);
     }
   });
 }
@@ -140,7 +159,7 @@ export function cardHandlers(store: () => Promise<SqlCardStore>) {
         return (await store()).updateCard(
           parse(id, cardId),
           cardEdits,
-          parse(storedCard, base),
+          parse(shownCard, base),
         );
       }),
 
@@ -159,7 +178,7 @@ export function cardHandlers(store: () => Promise<SqlCardStore>) {
 
     deleteCard: (cardId: unknown, base: unknown): Promise<Result<string>> =>
       run(async () =>
-        (await store()).deleteCard(parse(id, cardId), parse(storedCard, base)),
+        (await store()).deleteCard(parse(id, cardId), parse(shownCard, base)),
       ),
 
     exportBackup: (): Promise<Result<Backup>> =>

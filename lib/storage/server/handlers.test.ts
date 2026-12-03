@@ -76,11 +76,21 @@ describe("updateCard", () => {
     ["edits that change the id", ["1", { id: "2" }, card()]],
     ["an empty role", ["1", { role: "" }, card()]],
     ["a base that is not a card", ["1", { role: "x" }, { id: "1" }]],
+    ["notes over the limit", ["1", { notes: "x".repeat(LIMITS.notes + 1) }, card()]],
+    ["a company over the limit", ["1", { company: "x".repeat(LIMITS.company + 1) }, card()]],
   ])("refuses %s and changes nothing", async (_, args) => {
     const before = await rows();
     const [cardId, edits, base] = args as [unknown, unknown, unknown];
     expect(await handlers.updateCard(cardId, edits, base)).toEqual(invalid);
     expect(await rows()).toEqual(before);
+  });
+
+  it("shortens a stored card that is over a limit, sent back as shown", async () => {
+    const long = "x".repeat(LIMITS.notes + 1);
+    await test.client.execute({ sql: "UPDATE cards SET notes = ?", args: [long] });
+    const shown = card({ followUpDate: "2026-06-14", notes: long });
+    expect(await handlers.updateCard("1", { notes: "short" }, shown)).toMatchObject({ ok: true });
+    expect(await rows()).toEqual([expect.objectContaining({ notes: "short" })]);
   });
 
   it("reports a change made elsewhere as a code", async () => {
@@ -147,6 +157,21 @@ describe("restore", () => {
       error: "invalid-backup",
     });
     expect(await rows()).toEqual(before);
+  });
+
+  it("says which card and field is too long", async () => {
+    const text = backupOf([
+      card(),
+      card({ id: "2", company: "Globex", role: "Designer", notes: "x".repeat(LIMITS.notes + 1) }),
+    ]);
+    const expected = {
+      ok: false,
+      error: "invalid-backup",
+      message:
+        "Card 2 in the file (Globex, Designer) has notes longer than 20,000 characters, the most this app keeps. Shorten them in the file, then restore it again.",
+    };
+    expect(await handlers.planRestore(text)).toEqual(expected);
+    expect(await handlers.applyRestore(text, "x")).toEqual(expected);
   });
 
   it("refuses input that is not text", async () => {

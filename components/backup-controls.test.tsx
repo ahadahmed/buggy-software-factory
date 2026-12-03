@@ -193,7 +193,11 @@ describe("Restore backup", () => {
       "Card 2 in the file is not valid",
     ],
     ["repeats an id", backupOf([card(), card()]), "share the id"],
-    ["has a field that is too long", backupOf([card({ notes: "x".repeat(20_001) })]), "too long"],
+    [
+      "has a field that is too long",
+      backupOf([card({ notes: "x".repeat(20_001) })]),
+      "Card 1 in the file (Acme, Engineer) has notes longer than 20,000 characters",
+    ],
   ])("changes nothing when the file %s", async (_, text, reason) => {
     await getCardStore().addCard(card({ id: "kept", company: "Kept Co" }));
     const before = await everything();
