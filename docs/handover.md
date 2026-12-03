@@ -1,13 +1,14 @@
 # Handover: buggy-software-factory
 
-Last updated: 2026-12-03, at `master` 46f099a (PR #90). Read this first, then `AGENTS.md` and `README.md`.
+Last updated: 2026-12-03, after PR #105 or later; check `git log`. Read this first, then `AGENTS.md` and `README.md`.
 
 ## Where things stand
 - A Next.js 16.5 job tracker: five-column board, add, edit, delete, move, status filter, search, stats header, CSV export, JSON backup and restore, follow-up date with an overdue badge.
 - Cards are in Turso (libSQL) through Drizzle, behind `lib/storage`. Production and Preview use separate databases chosen by `VERCEL_ENV`; local runs and tests use a file. Vercel database branching is off.
 - Access: Vercel login only (#18).
 - The build runs additive-only migrations after `next build`.
-- Tests at #90: `npm test` passed 644 in 36 files; 17 local end-to-end tests; 14 passed and 3 skipped on the preview. Production was opened once and showed an empty board.
+- Tests after #98: `npm test` passed 845; 27 local end-to-end tests; 19 passed and 8 skipped on a preview.
+- Features since: JSON backup and restore, search, stats header, CSV import, per-card status history (database version unchanged, so older deployments still work but record no history).
 - The repository is public. The project board (project 3) is private.
 
 ## Merged
@@ -24,12 +25,10 @@ Last updated: 2026-12-03, at `master` 46f099a (PR #90). Read this first, then `A
 #50 needed no code: the user turned on `repository_dispatch` events in Vercel. #54 (this file and the README) closes with its own PR.
 
 ## Open issues
-- #85: CSV import. #86: card timeline. Both were waiting for #17 and can start.
-- #19: README, resume wording and public-repo decision. Decided (2026-12-03): the repository stays public as it is; real application data lives only in the database behind Vercel login; the author email in past commit metadata is public and unchanged. The history check found no credentials; local paths remain in earlier commits. GitHub secret scanning is off. A reader following only the README has not been tried.
-- #20: backlog parent; its items are now #76, #84 to #87.
-- #57: record of reviewer results.
+- #106: remaining late-move-error and dropped-drag cases.
+- #104: improve the feature-workflow skill with skill-creator. Not started.
 
-Run `gh issue list` for anything newer.
+Run `gh issue list` for anything newer. The backlog (#20) and its items are done, as are #19 and #57.
 
 ## CI, tests and guards
 - `.github/workflows/ci.yml` runs on pull requests and pushes to `master`. Its job `checks` runs lint, type check, tests and build.
