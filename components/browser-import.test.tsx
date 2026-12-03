@@ -84,9 +84,10 @@ describe("importing this browser's cards", () => {
     // The panel and its button are gone, so focus goes to what happened.
     expect(notice).toHaveFocus();
     expect(screen.queryByRole("button", { name: IMPORT })).toBeNull();
+    // Kept before the status history existed, so they have none.
     expect(await getCardStore().listCards()).toEqual([
-      card(),
-      card({ id: "2", company: "Globex", status: "Offer" }),
+      { ...card(), history: [] },
+      { ...card({ id: "2", company: "Globex", status: "Offer" }), history: [] },
     ]);
     expect(browserCopy()).toBe(before);
     expect(window.localStorage.getItem(IMPORTED_KEY)).not.toBeNull();
@@ -142,7 +143,7 @@ describe("importing this browser's cards", () => {
 
   it("is not offered when the shared board holds only rows it cannot show", async () => {
     keepInBrowser([card()]);
-    await harness.sql("INSERT INTO cards VALUES ('bad', 'Bad', 'Dev', '', '', 'Ghosted', NULL, 1)");
+    await harness.sql("INSERT INTO cards VALUES ('bad', 'Bad', 'Dev', '', '', 'Ghosted', NULL, 1, '[]')");
     await renderBoard();
     expect(screen.queryByRole("button", { name: IMPORT })).toBeNull();
   });

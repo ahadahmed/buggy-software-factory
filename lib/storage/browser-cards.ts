@@ -1,6 +1,6 @@
 import { serializeBackup } from "./backup";
 import { NewerDataError } from "./errors";
-import { isCard, migrate } from "./stored-data";
+import { cardFields, isCard, migrate } from "./stored-data";
 import type { Card } from "./types";
 
 // Where the app kept cards in each browser before the shared database. Only
@@ -58,11 +58,9 @@ export function readBrowserCards(
       ids.add(card.id);
       return true;
     })
-    .map(({ id, company, role, link, notes, status, followUpDate }) =>
-      followUpDate === undefined
-        ? { id, company, role, link, notes, status }
-        : { id, company, role, link, notes, status, followUpDate },
-    );
+    // Cards from before the history: the empty one the upgrade added is not
+    // sent, as the server gives imported cards none.
+    .map(cardFields);
   if (data.cards.length === 0) return null;
   return {
     readable: true,

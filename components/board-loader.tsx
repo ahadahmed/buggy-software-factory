@@ -32,12 +32,14 @@ import {
   UnreadableDataError,
   type Card,
   type CardEdits,
+  type CardWithHistory,
   type Status,
 } from "@/lib/storage";
 
 type OpenDialog =
   | { type: "create" }
-  | { type: "edit"; card: Card }
+  // The card as the board showed it when the dialog opened.
+  | { type: "edit"; card: CardWithHistory }
   | { type: "delete"; card: Card };
 
 // What to tell the user about a failed storage call. `changed` says what a
@@ -72,7 +74,7 @@ const LOAD_FAILED =
 // edit and delete dialogs.
 export function BoardLoader() {
   // undefined until storage has been read.
-  const [cards, setCards] = useState<Card[]>();
+  const [cards, setCards] = useState<CardWithHistory[]>();
   // Stored entries left off the board because they are not valid cards.
   const [skipped, setSkipped] = useState(0);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
@@ -119,7 +121,7 @@ export function BoardLoader() {
   // Returns the cards read, or undefined when the read failed or a later one
   // took its place.
   const refresh = useCallback(async (external = false): Promise<
-    Card[] | undefined
+    CardWithHistory[] | undefined
   > => {
     const read = ++latestRead.current;
     try {
@@ -371,13 +373,21 @@ export function BoardLoader() {
           onMove={moveCard}
           movedId={movedId}
           today={today}
-          onEdit={(card) => open({ type: "edit", card })}
+          onEdit={(card) =>
+            open({ type: "edit", card: shown(card.id) ?? { ...card, history: [] } })
+          }
           onDelete={(card) => open({ type: "delete", card })}
         />
       )}
       {(dialog?.type === "create" || dialog?.type === "edit") && (
         <CardForm
           card={dialog.type === "edit" ? dialog.card : undefined}
+          // The latest read, so a move made elsewhere shows while it is open.
+          history={
+            dialog.type === "edit"
+              ? (shown(dialog.card.id) ?? dialog.card).history
+              : undefined
+          }
           error={actionError}
           onSave={save}
           onInvalid={() => setActionError("")}

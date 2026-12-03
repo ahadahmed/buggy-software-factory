@@ -1,18 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { BACKUP_APP, parseBackup, serializeBackup } from "./backup";
 import { InvalidBackupError } from "./errors";
-import { CURRENT_VERSION } from "./stored-data";
-import type { Card } from "./types";
+import { CURRENT_VERSION, cardFields } from "./stored-data";
+import type { Card, CardWithHistory } from "./types";
 
-const card = (overrides: Partial<Card> = {}): Card => ({
+const card = (overrides: Partial<CardWithHistory> = {}): CardWithHistory => ({
   id: "1",
   company: "Acme",
   role: "Engineer",
   link: "https://example.com/job",
   notes: "",
   status: "Saved",
+  history: [],
   ...overrides,
 });
+
+// A card as versions before the history wrote it.
+const old = (entry: CardWithHistory): Card => cardFields(entry);
+
+const AT = "2026-12-01T09:00:00.000Z";
 
 const file = (value: unknown) => JSON.stringify(value);
 
@@ -26,8 +32,19 @@ describe("serializeBackup", () => {
     });
   });
 
-  it("reads back to the same cards", () => {
-    const cards = [card(), card({ id: "2", followUpDate: "2026-06-14" })];
+  it("reads back to the same cards, with their history", () => {
+    const cards = [
+      card(),
+      card({
+        id: "2",
+        status: "Offer",
+        followUpDate: "2026-06-14",
+        history: [
+          { status: "Saved", at: AT },
+          { status: "Offer", at: "2026-12-02T10:00:00.000Z" },
+        ],
+      }),
+    ];
     expect(parseBackup(serializeBackup(cards)).cards).toEqual(cards);
   });
 });
@@ -43,10 +60,15 @@ describe("parseBackup", () => {
   });
 
   it.each([
-    ["version 1", file({ version: 1, cards: [card()] })],
-    ["version 0 with a card list", file({ cards: [card()] })],
-    ["version 0 as a bare array", file([card()])],
-  ])("upgrades an older backup: %s", (_, text) => {
+    ["version 2", file({ version: 2, cards: [old(card())] })],
+    [
+      "version 2, ignoring a history field it did not write",
+      file({ version: 2, cards: [{ ...old(card()), history: [{ status: "Offer", at: AT }] }] }),
+    ],
+    ["version 1", file({ version: 1, cards: [old(card())] })],
+    ["version 0 with a card list", file({ cards: [old(card())] })],
+    ["version 0 as a bare array", file([old(card())])],
+  ])("upgrades an older backup, with no history: %s", (_, text) => {
     expect(parseBackup(text)).toEqual({
       version: CURRENT_VERSION,
       cards: [card()],
@@ -97,6 +119,26 @@ describe("parseBackup", () => {
       "null instead of a card",
       file({ version: 2, cards: [card(), null] }),
       /Card 2 in the file is not valid: it is not an object/,
+    ],
+    [
+      "a current card without a history",
+      file({ version: CURRENT_VERSION, cards: [old(card())] }),
+      /Card 1 in the file is not valid: "history" must be a list/,
+    ],
+    [
+      "a history entry with an unknown status",
+      file({ version: CURRENT_VERSION, cards: [card({ history: [{ status: "Ghosted" as "Saved", at: AT }] })] }),
+      /Card 1 in the file is not valid: "history" entry 1 needs a status and an ISO time/,
+    ],
+    [
+      "a history entry without a valid time",
+      file({ version: CURRENT_VERSION, cards: [card(), card({ id: "2", history: [{ status: "Saved", at: AT }, { status: "Offer", at: "soon" }] })] }),
+      /Card 2 in the file is not valid: "history" entry 2 needs a status and an ISO time/,
+    ],
+    [
+      "a history entry that is not an object",
+      file({ version: CURRENT_VERSION, cards: [{ ...card(), history: ["Saved"] }] }),
+      /"history" entry 1 needs a status and an ISO time/,
     ],
     [
       "two cards with the same id",

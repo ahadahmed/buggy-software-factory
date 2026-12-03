@@ -1,10 +1,12 @@
 // @vitest-environment node
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createClient } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
 import { afterEach, describe, expect, it } from "vitest";
+import { SqlCardStore } from "../server/sql-card-store";
+import { CURRENT_VERSION } from "../stored-data";
 import {
   applyMigrations,
   checkMigrations,
@@ -81,10 +83,10 @@ describe("applyMigrations", () => {
     await applyMigrations(db, "drizzle");
 
     expect((await client.execute("SELECT * FROM meta")).rows).toEqual([
-      expect.objectContaining({ id: 1, data_version: 2, revision: 0 }),
+      expect.objectContaining({ id: 1, data_version: CURRENT_VERSION, revision: 0 }),
     ]);
     await client.execute(
-      "INSERT INTO cards VALUES ('1', 'Acme', 'Dev', '', '', 'Saved', NULL, 1)",
+      "INSERT INTO cards VALUES ('1', 'Acme', 'Dev', '', '', 'Saved', NULL, 1, '[]')",
     );
     await client.execute("UPDATE cards SET role = 'Lead'");
     await client.execute("DELETE FROM cards");
@@ -97,11 +99,50 @@ describe("applyMigrations", () => {
     const { client, db } = database();
     await applyMigrations(db, "drizzle");
     await client.execute(
-      "INSERT INTO cards VALUES ('1', 'Acme', 'Dev', '', '', 'Saved', NULL, 1)",
+      "INSERT INTO cards VALUES ('1', 'Acme', 'Dev', '', '', 'Saved', NULL, 1, '[]')",
     );
     await applyMigrations(db, "drizzle");
     expect((await client.execute("SELECT id FROM cards")).rows).toHaveLength(1);
     expect((await client.execute("SELECT * FROM meta")).rows).toHaveLength(1);
+  });
+
+  it("upgrades a version 2 database that holds cards: they keep their fields and start with no history", async () => {
+    // The folder as it was before the status history: the first migration only.
+    const folder = join(tempDir(), "drizzle");
+    cpSync("drizzle", folder, { recursive: true });
+    const journalFile = join(folder, "meta", "_journal.json");
+    const journal = JSON.parse(readFileSync(journalFile, "utf8"));
+    writeFileSync(
+      journalFile,
+      JSON.stringify({ ...journal, entries: journal.entries.slice(0, 1) }),
+    );
+    const { client, db } = database();
+    await applyMigrations(db, folder);
+    expect((await client.execute("SELECT data_version FROM meta")).rows[0]).toEqual(
+      expect.objectContaining({ data_version: 2 }),
+    );
+    await client.execute(
+      "INSERT INTO cards VALUES ('1', 'Acme', 'Dev', 'https://example.com', 'call', 'Applied', '2026-06-14', 1)",
+    );
+    await client.execute("UPDATE meta SET revision = 7");
+
+    await applyMigrations(db, "drizzle");
+
+    expect((await client.execute("SELECT * FROM meta")).rows).toEqual([
+      expect.objectContaining({ id: 1, data_version: CURRENT_VERSION, revision: 7 }),
+    ]);
+    expect((await new SqlCardStore(db).readBoard()).cards).toEqual([
+      {
+        id: "1",
+        company: "Acme",
+        role: "Dev",
+        link: "https://example.com",
+        notes: "call",
+        status: "Applied",
+        followUpDate: "2026-06-14",
+        history: [],
+      },
+    ]);
   });
 
   it("refuses a destructive migration before touching the database", async () => {

@@ -101,18 +101,19 @@ describe("readBrowserCards", () => {
     store({ version: 1, cards: [card(), long, bad] });
     const found = readBrowserCards();
     expect(found?.download).toBeDefined();
+    // Upgraded to the current version: cards from before the history have none.
     expect(JSON.parse(found!.download)).toEqual({
       app: "job-tracker",
       version: CURRENT_VERSION,
-      cards: [card(), long, bad],
+      cards: [card(), long, bad].map((entry) => ({ ...entry, history: [] })),
     });
   });
 
   it("offers a backup file that Restore backup reads when every entry is valid", () => {
     store([card(), card({ id: "2", status: "Offer" })]);
     expect(parseBackup(readBrowserCards()!.download).cards).toEqual([
-      card(),
-      card({ id: "2", status: "Offer" }),
+      { ...card(), history: [] },
+      { ...card({ id: "2", status: "Offer" }), history: [] },
     ]);
   });
 
@@ -152,7 +153,18 @@ describe("readBrowserCards", () => {
 
 describe("migrate", () => {
   it("upgrades a bare array to the current version", () => {
-    expect(migrate([card()])).toEqual({ version: CURRENT_VERSION, cards: [card()] });
+    expect(migrate([card()])).toEqual({
+      version: CURRENT_VERSION,
+      cards: [{ ...card(), history: [] }],
+    });
+  });
+
+  it("gives version 2 cards an empty history, replacing any value there", () => {
+    const stray = { ...card({ id: "2" }), history: "x" };
+    expect(migrate({ version: 2, cards: [card(), stray, null, 5] })).toEqual({
+      version: CURRENT_VERSION,
+      cards: [{ ...card(), history: [] }, { ...stray, history: [] }, null, 5],
+    });
   });
 
   it("returns null for a value with no card list", () => {

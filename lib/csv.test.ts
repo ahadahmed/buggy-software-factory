@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toCsv } from "@/lib/csv";
-import type { Card } from "@/lib/storage";
+import type { Card, CardWithHistory } from "@/lib/storage";
 
 const card = (fields: Partial<Card>): Card => ({
   id: "1",
@@ -24,6 +24,17 @@ describe("toCsv", () => {
   it("writes one line per card with its status", () => {
     expect(toCsv([card({}), card({ status: "Offer", followUpDate: "2026-06-14" })])).toBe(
       `${header}\r\nAcme,Engineer,Saved,,,\r\nAcme,Engineer,Offer,,,2026-06-14\r\n`,
+    );
+  });
+
+  it("leaves out the status history", () => {
+    const history = [
+      { status: "Saved" as const, at: "2026-12-01T09:00:00.000Z" },
+      { status: "Offer" as const, at: "2026-12-02T09:00:00.000Z" },
+    ];
+    const shown: CardWithHistory = { ...card({ status: "Offer" }), history };
+    expect(toCsv([shown])).toBe(
+      toCsv([card({ status: "Offer" })]),
     );
   });
 

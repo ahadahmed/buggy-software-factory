@@ -8,6 +8,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BoardLoader } from "@/components/board-loader";
 import { getCardStore, type Card } from "@/lib/storage";
+import { CURRENT_VERSION } from "@/lib/storage/stored-data";
 import { withTestCardStore } from "@/test/card-store-harness";
 
 const harness = withTestCardStore();
@@ -51,7 +52,7 @@ const elsewhere = (change: () => unknown) =>
 const server = () => harness.database.store;
 const sql = (statement: string) => () => harness.sql(statement);
 const unreadable = sql("UPDATE meta SET data_version = 'x'");
-const readable = sql("UPDATE meta SET data_version = 2");
+const readable = sql(`UPDATE meta SET data_version = ${CURRENT_VERSION}`);
 
 // fireEvent.click does not focus, so focus first, as a keyboard user would.
 function press(element: HTMLElement) {
@@ -113,7 +114,9 @@ describe("saving an out-of-date edit", () => {
         "Nothing was saved",
       );
       expect(screen.getByLabelText("Role")).toHaveValue("Lead");
-      expect(await getCardStore().listCards()).toEqual([card("Globex")]);
+      expect(await getCardStore().listCards()).toEqual([
+        { ...card("Globex"), history: [expect.objectContaining({ status: "Saved" })] },
+      ]);
 
       if (how === "with") {
         press(button("Cancel"));
@@ -135,7 +138,7 @@ describe("a change in another browser", () => {
   it("updates the unreadable count", async () => {
     await renderWith("Acme");
     await elsewhere(
-      sql("INSERT INTO cards VALUES ('bad', 'Bad', 'Dev', '', '', 'Ghosted', NULL, 9)"),
+      sql("INSERT INTO cards VALUES ('bad', 'Bad', 'Dev', '', '', 'Ghosted', NULL, 9, '[]')"),
     );
     expect(warning()).toHaveTextContent("could not be read: 1");
     await elsewhere(sql("DELETE FROM cards WHERE id = 'bad'"));

@@ -20,6 +20,15 @@ export type Card = {
   followUpDate?: string;
 };
 
+// One entry of a card's status history: the status it entered, and when, as an
+// ISO 8601 time from the server's clock.
+export type HistoryEntry = { status: Status; at: string };
+
+// A card as stored and shown, with its status history, oldest entry first.
+// The server keeps the history: clients never send it. Cards saved before the
+// history existed start with none.
+export type CardWithHistory = Card & { history: HistoryEntry[] };
+
 // A card that is not stored yet, such as a row of a CSV file.
 export type NewCard = Omit<Card, "id">;
 
@@ -39,7 +48,7 @@ export type CardEdits = Partial<Omit<Card, "id" | "status">>;
 
 // The cards on the board, and a token that changes with any stored change.
 export type BoardData = {
-  cards: Card[];
+  cards: CardWithHistory[];
   // Stored entries that are not valid cards. They are kept, but never listed.
   unreadable: number;
   token: string;
@@ -67,8 +76,8 @@ export type Backup =
 
 // What a restore would do. Nothing is written until it is applied.
 export type RestorePlan = {
-  // The cards the restore stores.
-  cards: Card[];
+  // The cards the restore stores, with the history the file holds.
+  cards: CardWithHistory[];
   // What it replaces: counts of stored entries, or null when the stored data
   // cannot be read by this version of the app. Data from a newer version is
   // never replaced: planning a restore over it fails instead.

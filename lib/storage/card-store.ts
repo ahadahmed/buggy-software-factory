@@ -3,6 +3,7 @@ import type {
   BoardData,
   Card,
   CardEdits,
+  CardWithHistory,
   CsvImportPlan,
   RestorePlan,
   Status,
@@ -12,11 +13,15 @@ import type {
 // shared database; every change says what the view showed, and is refused
 // with CardChangedError when the card changed elsewhere since, so a stale view
 // never silently overwrites a newer change.
+//
+// Each card has a status history, kept by the server: adding a card records
+// its first status, and a move to another status records the new one. Edits,
+// and changes that fail or are refused, record nothing.
 export interface CardStore {
-  // The cards, and the count of stored entries that are not valid cards (they
-  // are kept, but never listed).
+  // The cards with their history, and the count of stored entries that are
+  // not valid cards (they are kept, but never listed).
   readBoard(): Promise<Omit<BoardData, "token">>;
-  listCards(): Promise<Card[]>;
+  listCards(): Promise<CardWithHistory[]>;
   // Stores a new card. Never replaces a stored one.
   addCard(card: Card): Promise<void>;
   // Changes only the given fields, and only if they still hold the values in
@@ -41,15 +46,16 @@ export interface CardStore {
   // file again, and throws DataChangedError without writing when the stored
   // data is no longer what the plan described.
   applyRestore(plan: RestorePlan): Promise<void>;
-  // Copies cards (from this browser's old storage) into an empty database.
-  // Throws DataChangedError, writing nothing, when any card is stored.
+  // Copies cards (from this browser's old storage) into an empty database,
+  // with no history. Throws DataChangedError, writing nothing, when any card
+  // is stored.
   importCards(cards: Card[]): Promise<void>;
   // Checks a CSV file and says what importing it would add. Writes nothing.
   // Throws InvalidCsvError, with a reason for the user, unless every row is
   // valid and the board has room.
   planCsvImport(text: string): Promise<CsvImportPlan>;
-  // Adds every card of the plan, or none. Never replaces or changes a stored
-  // card. Applying the same plan again adds nothing. Throws DataChangedError,
+  // Adds every card of the plan, or none, each with a first history entry.
+  // Never replaces or changes a stored card. Applying the same plan again adds nothing. Throws DataChangedError,
   // writing nothing, when the number of matching cards is no longer
   // plan.duplicates: plan again and ask the user again.
   importCsv(plan: CsvImportPlan): Promise<void>;

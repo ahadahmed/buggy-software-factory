@@ -10,13 +10,14 @@ import {
 import { parseCsv } from "@/lib/csv-import";
 import { parseBackup } from "../backup";
 import { InvalidBackupError } from "../errors";
+import { cardFields, isIsoTime } from "../stored-data";
 import { failureOf, type Result } from "../result";
 import {
   STATUSES,
   type Backup,
   type BoardData,
-  type Card,
   type CardEdits,
+  type CardWithHistory,
   type NewCard,
   type RestorePlan,
 } from "../types";
@@ -47,6 +48,15 @@ const storedCard = z.strictObject({
   followUpDate: z.string().max(LIMITS.followUpDate).optional(),
 });
 
+// A status history as the server writes it. Clients never send one to be
+// stored: only a backup file brings one back.
+const history = z.array(
+  z.strictObject({ status, at: z.string().refine(isIsoTime) }),
+);
+
+// A card in a backup file.
+const backupCard = storedCard.extend({ history });
+
 // The form's rules, limits included, for new cards and edits.
 const fields = cardSchema.shape;
 const date = z.iso.date();
@@ -71,13 +81,18 @@ const edits = z.strictObject({
 // A card as the board showed it, sent back with an edit or delete only to be
 // compared with the stored one. A card stored before the limits may be over
 // them and must still be editable into shape, or deletable, so each field is
-// bounded only by the size of a request.
-const shownCard = storedCard.extend({
-  company: z.string().max(LIMITS.backup),
-  role: z.string().max(LIMITS.backup),
-  link: z.string().max(LIMITS.backup),
-  notes: z.string().max(LIMITS.backup),
-});
+// bounded only by the size of a request. Its history may be sent along, as the
+// board shows it, or left out, as tabs opened before the history did: either
+// way it is not compared or stored.
+const shownCard = storedCard
+  .extend({
+    company: z.string().max(LIMITS.backup),
+    role: z.string().max(LIMITS.backup),
+    link: z.string().max(LIMITS.backup),
+    notes: z.string().max(LIMITS.backup),
+    history: history.optional(),
+  })
+  .transform(cardFields);
 
 const backupText = z.string().max(LIMITS.backup);
 const cardList = z.array(storedCard).max(LIMITS.cards);
@@ -105,18 +120,15 @@ function checkBackup(text: string): void {
         `Card ${index + 1} in the file (${describeCard(card)}) has ${problem}, the most this app keeps. Shorten ${pronounFor(problem)} in the file, then restore it again.`,
       );
     }
-    if (!storedCard.safeParse(stripUnknown(card)).success) {
+    if (!backupCard.safeParse(stripUnknown(card)).success) {
       throw new InvalidBackupError(`Card ${index + 1} in the file is not valid.`);
     }
   });
 }
 
 // Backups may carry fields this version does not know. They are not stored.
-function stripUnknown(card: Card): Card {
-  const { id, company, role, link, notes, status, followUpDate } = card;
-  return followUpDate === undefined
-    ? { id, company, role, link, notes, status }
-    : { id, company, role, link, notes, status, followUpDate };
+function stripUnknown(card: CardWithHistory): CardWithHistory {
+  return { ...cardFields(card), history: card.history };
 }
 
 async function run<T>(work: () => Promise<T>): Promise<Result<T>> {

@@ -1,6 +1,6 @@
 import { InvalidBackupError, NewerDataError } from "./errors";
 import { CURRENT_VERSION, cardProblem, migrate } from "./stored-data";
-import type { Card } from "./types";
+import type { CardWithHistory } from "./types";
 
 // Marks a file as a backup from this app.
 export const BACKUP_APP = "job-tracker";
@@ -16,10 +16,14 @@ export function serializeBackup(entries: unknown[]): string {
   )}\n`;
 }
 
-// Reads a backup file, upgrading older versions. The whole file must be valid:
-// any problem throws InvalidBackupError with a message for the user, and no
-// part of the file is used.
-export function parseBackup(text: string): { version: number; cards: Card[] } {
+// Reads a backup file, upgrading older versions (their cards get an empty
+// status history). The whole file must be valid: any problem throws
+// InvalidBackupError with a message for the user, and no part of the file is
+// used.
+export function parseBackup(text: string): {
+  version: number;
+  cards: CardWithHistory[];
+} {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -62,7 +66,7 @@ export function parseBackup(text: string): { version: number; cards: Card[] } {
         `Card ${index + 1} in the file is not valid: ${problem}.`,
       );
     }
-    const { id } = entry as Card;
+    const { id } = entry as CardWithHistory;
     const first = seen.get(id);
     if (first !== undefined) {
       throw new InvalidBackupError(
@@ -72,5 +76,5 @@ export function parseBackup(text: string): { version: number; cards: Card[] } {
     seen.set(id, index);
   });
 
-  return { version: data.version, cards: data.cards as Card[] };
+  return { version: data.version, cards: data.cards as CardWithHistory[] };
 }

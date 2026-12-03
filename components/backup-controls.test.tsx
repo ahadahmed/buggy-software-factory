@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BoardLoader } from "@/components/board-loader";
 import { getCardStore, type Card } from "@/lib/storage";
 import { withTestCardStore } from "@/test/card-store-harness";
+import { TEST_TIME } from "@/test/test-database";
 
 const harness = withTestCardStore();
 
@@ -33,7 +34,7 @@ const everything = async () => ({
 
 const insertRow = (id: string, status: string) =>
   harness.sql(
-    `INSERT INTO cards VALUES ('${id}', 'Bad Co', 'Dev', '', '', '${status}', NULL, 99)`,
+    `INSERT INTO cards VALUES ('${id}', 'Bad Co', 'Dev', '', '', '${status}', NULL, 99, '[]')`,
   );
 const breakVersion = (version = "'x'") =>
   harness.sql(`UPDATE meta SET data_version = ${version}`);
@@ -90,7 +91,7 @@ describe("Download backup", () => {
     expect(downloaded!.name).toMatch(/^job-cards-backup-\d{4}-\d{2}-\d{2}\.json$/);
     expect(downloaded!.blob.type).toBe("application/json");
     expect(JSON.parse(await downloaded!.blob.text()).cards).toEqual([
-      card(),
+      { ...card(), history: [{ status: card().status, at: TEST_TIME }] },
       expect.objectContaining({ id: "bad", status: "Ghosted" }),
     ]);
     expect(screen.getByRole("status", { name: "Backup notice" })).toHaveTextContent(
@@ -159,7 +160,10 @@ describe("Restore backup", () => {
     expect(screen.getByRole("status", { name: "Backup notice" })).toHaveTextContent(
       "Restored 2 cards from backup.json.",
     );
-    expect(await getCardStore().listCards()).toEqual(cards);
+    // A version 2 backup: the cards have no history.
+    expect(await getCardStore().listCards()).toEqual(
+      cards.map((c) => ({ ...c, history: [] })),
+    );
   });
 
   it("says what it replaces, and changes nothing when cancelled", async () => {

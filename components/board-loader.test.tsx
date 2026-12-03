@@ -103,7 +103,7 @@ describe("BoardLoader", () => {
   it("lets a stored card that is over a limit be edited into shape", async () => {
     // Not something the app writes; a card from before the limits, say.
     await harness.sql(
-      `INSERT INTO cards VALUES ('1', 'Acme', 'Engineer', '', '${"x".repeat(20_001)}', 'Saved', NULL, 1)`,
+      `INSERT INTO cards VALUES ('1', 'Acme', 'Engineer', '', '${"x".repeat(20_001)}', 'Saved', NULL, 1, '[]')`,
     );
     render(<BoardLoader />);
     fireEvent.click(
@@ -125,7 +125,7 @@ describe("BoardLoader", () => {
 
   it("deletes a stored card that is over a limit", async () => {
     await harness.sql(
-      `INSERT INTO cards VALUES ('1', 'Acme', 'Engineer', '', '${"x".repeat(20_001)}', 'Saved', NULL, 1)`,
+      `INSERT INTO cards VALUES ('1', 'Acme', 'Engineer', '', '${"x".repeat(20_001)}', 'Saved', NULL, 1, '[]')`,
     );
     render(<BoardLoader />);
     fireEvent.click(
