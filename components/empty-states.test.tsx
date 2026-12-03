@@ -49,7 +49,9 @@ describe("empty states", () => {
     }
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(screen.getByRole("button", { name: "Add card" })).toHaveFocus();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Add card" })).toHaveFocus(),
+    );
   });
 
   // jsdom has no layout, so this only guards the snap classes.
