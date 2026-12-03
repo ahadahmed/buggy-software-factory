@@ -59,6 +59,9 @@ const keepInBrowser = (cards: unknown[]) =>
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 2, cards }));
 const browserCopy = () => window.localStorage.getItem(STORAGE_KEY);
 
+const TOO_LARGE =
+  "These cards are too large to import or restore in this app (the limit is about 2,000 KB). The download is a copy to keep, or to split by hand.";
+
 const IMPORT = /^Import \d+ cards? from this browser$/;
 
 async function renderBoard() {
@@ -256,10 +259,10 @@ describe("importing this browser's cards", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(
-      "Nothing was imported. This browser's cards are too large to import at once (the limit is about 2,000 KB).",
+      `Nothing was imported. ${TOO_LARGE}`,
     );
     expect(alert).toHaveTextContent(`Use ${DOWNLOAD}`);
-    expect(alert).not.toHaveTextContent(/connection|Restore backup/);
+    expect(alert).not.toHaveTextContent(/connection|Restore backup|then restore/);
     expect(alert).toHaveFocus();
     expect(importCards).not.toHaveBeenCalled();
     expect(await getCardStore().listCards()).toEqual([]);
@@ -273,5 +276,31 @@ describe("importing this browser's cards", () => {
     expect(
       await screen.findByText(/Imported 111 cards from this browser/),
     ).toBeInTheDocument();
+  });
+
+  it("does not suggest Restore for a too-long card in a set too large to restore", async () => {
+    const cards = cardsOfSize(MAX_BACKUP_BYTES + 30_000);
+    cards[1].notes = "x".repeat(20_001);
+    keepInBrowser(cards);
+    await renderBoard();
+    fireEvent.click(await screen.findByRole("button", { name: IMPORT }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      `has notes longer than 20,000 characters, the most the shared board keeps. ${TOO_LARGE}`,
+    );
+    expect(alert).not.toHaveTextContent(/Restore backup|Shorten/);
+  });
+
+  it("does not offer Restore for a download too large to restore, on a board with cards", async () => {
+    keepInBrowser(cardsOfSize(MAX_BACKUP_BYTES + 1));
+    await getCardStore().addCard(card({ id: "shared", company: "Shared" }));
+    await renderBoard();
+
+    const panel = await screen.findByText(
+      /The shared board already has cards, so they cannot be imported/,
+    );
+    expect(panel).toHaveTextContent(TOO_LARGE);
+    expect(panel).not.toHaveTextContent("Restore backup");
   });
 });

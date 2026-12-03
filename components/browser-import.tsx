@@ -19,30 +19,34 @@ import {
   type BrowserCards,
   type Card,
 } from "@/lib/storage";
+import { backupSizeProblem } from "@/lib/storage/backup";
 
 const count = (n: number, one: string, many: string) =>
   `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
 const DOWNLOAD = "Download this browser's cards";
 const KEEP = `Use ${DOWNLOAD} to keep them as a backup file.`;
+// For cards whose download Restore backup would refuse.
+const TOO_LARGE = `These cards are too large to import or restore in this app (the limit is about ${(MAX_BACKUP_BYTES / 1000).toLocaleString("en-US")} KB). The download is a copy to keep, or to split by hand.`;
 
 // Why these cards cannot go to the shared board as they are, or null.
-function importProblem(cards: Card[]): string | null {
+// `restorable` says whether Restore backup takes the downloaded file's size.
+function importProblem(cards: Card[], restorable: boolean): string | null {
   if (cards.length > MAX_CARDS) {
     return `This browser has ${count(cards.length, "card", "cards")}, and the shared board keeps at most ${count(MAX_CARDS, "card", "cards")}.`;
   }
   for (const [index, card] of cards.entries()) {
     const problem = lengthProblem(card);
     if (problem) {
-      return `Card ${index + 1} in this browser (${describeCard(card)}) has ${problem}, the most the shared board keeps. Shorten ${pronounFor(problem)} in the downloaded file, then use Restore backup.`;
+      const next = restorable
+        ? `Shorten ${pronounFor(problem)} in the downloaded file, then use Restore backup.`
+        : TOO_LARGE;
+      return `Card ${index + 1} in this browser (${describeCard(card)}) has ${problem}, the most the shared board keeps. ${next}`;
     }
   }
   // The import is one server action: the card list as JSON, in UTF-8.
   const bytes = new TextEncoder().encode(JSON.stringify(cards)).length;
-  if (bytes > MAX_BACKUP_BYTES) {
-    return `This browser's cards are too large to import at once (the limit is about ${(MAX_BACKUP_BYTES / 1000).toLocaleString("en-US")} KB).`;
-  }
-  return null;
+  return bytes > MAX_BACKUP_BYTES ? TOO_LARGE : null;
 }
 
 type FocusTarget = "notice" | "alert" | "import";
@@ -84,10 +88,15 @@ export function BrowserImport({
 
   const focus = (target: FocusTarget) => setFocusRequest({ target });
 
+  // The download is larger than the card list sent by an import, so it can be
+  // too large to restore while the import is not.
+  const restorable =
+    !found?.readable || backupSizeProblem(found.download) === null;
+
   async function importCards() {
     if (!found?.readable) return;
     setNotice("");
-    const problem = importProblem(found.cards);
+    const problem = importProblem(found.cards, restorable);
     if (problem) {
       setError(
         `Nothing was imported. ${problem} The cards in this browser are unchanged. ${KEEP}`,
@@ -173,7 +182,11 @@ export function BrowserImport({
                   ` ${count(found.unreadable, "other saved entry", "other saved entries")} could not be read and will not be imported.`}{" "}
                 {board === "empty"
                   ? "Importing copies them to the shared board and leaves this browser's copy as it is."
-                  : "The shared board already has cards, so they cannot be imported. They are still stored in this browser. Download them to keep a copy: Restore backup can load that file, but it replaces every card on the shared board."}
+                  : `The shared board already has cards, so they cannot be imported. They are still stored in this browser. ${
+                      restorable
+                        ? "Download them to keep a copy: Restore backup can load that file, but it replaces every card on the shared board."
+                        : TOO_LARGE
+                    }`}
               </>
             ) : (
               <>
