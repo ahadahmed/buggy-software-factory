@@ -129,7 +129,7 @@ export function CsvImport({
           ? `${failure.message} Nothing was added.`
           : describe(
               failure,
-              "Could not import the cards. Check your connection and try again. The cards are added all together or not at all, and trying again here does not add them twice.",
+              "Could not confirm the import. Check your connection and try again. The cards are added all together or not at all, and trying again here does not add them twice.",
             ),
       );
     } finally {

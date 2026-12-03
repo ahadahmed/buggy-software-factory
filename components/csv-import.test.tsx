@@ -189,7 +189,7 @@ describe("Import CSV", () => {
     harness.failWrites();
     fireEvent.click(button(confirm, "Add 2 cards"));
     expect((await within(confirm).findByRole("alert")).textContent).toBe(
-      "Could not import the cards. Check your connection and try again. The cards are added all together or not at all, and trying again here does not add them twice.",
+      "Could not confirm the import. Check your connection and try again. The cards are added all together or not at all, and trying again here does not add them twice.",
     );
     expect(await everything()).toEqual(before);
 
