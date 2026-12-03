@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hiddenNotice } from "@/lib/hidden-notice";
+import { hiddenImportNotice, hiddenNotice } from "@/lib/hidden-notice";
 import type { Card } from "@/lib/storage";
 
 const card: Card = {
@@ -45,4 +45,19 @@ describe("hiddenNotice", () => {
       expect(hiddenNotice(card, statuses, term, true)).toBe(text);
     },
   );
+});
+
+describe("hiddenImportNotice", () => {
+  const offer = { company: "Globex", role: "Designer", status: "Offer" } as const;
+  const all = ["Saved", "Offer"] as const;
+
+  it.each([
+    [[card, offer], all, "", ""],
+    [[card, offer], ["Saved"], "", "1 of the 2 imported cards is hidden by the filter."],
+    [[card, offer], all, "zzz", "2 of the 2 imported cards are hidden by the search."],
+    [[card, offer], ["Offer"], "acme", "2 of the 2 imported cards are hidden by the filter and search."],
+    [[card], ["Offer"], "", "The imported card is hidden by the filter."],
+  ] as const)("for %j with columns %j and search %j", (cards, statuses, term, text) => {
+    expect(hiddenImportNotice(cards, statuses, term)).toBe(text);
+  });
 });

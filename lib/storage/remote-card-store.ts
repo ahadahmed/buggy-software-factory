@@ -2,7 +2,13 @@ import { serializeBackup } from "./backup";
 import type { CardStore } from "./card-store";
 import { unwrap, type Result } from "./result";
 import type { CardTransport, EditsInput } from "./transport";
-import type { Card, CardEdits, RestorePlan, Status } from "./types";
+import type {
+  Card,
+  CardEdits,
+  CsvImportPlan,
+  RestorePlan,
+  Status,
+} from "./types";
 
 // How often an open, visible board asks whether anything changed.
 export const POLL_INTERVAL = 5_000;
@@ -98,6 +104,15 @@ export class RemoteCardStore implements CardStore {
 
   importCards(cards: Card[]) {
     return this.write(this.transport.importCards(cards));
+  }
+
+  async planCsvImport(text: string): Promise<CsvImportPlan> {
+    const planned = unwrap(await this.transport.planCsvImport(text));
+    return { text, importId: crypto.randomUUID(), ...planned };
+  }
+
+  importCsv(plan: CsvImportPlan) {
+    return this.write(this.transport.importCsv(plan.text, plan.importId));
   }
 
   // Asks the server for the change token, and calls the listeners when it

@@ -6,6 +6,7 @@ import {
   CardNotFoundError,
   DataChangedError,
   InvalidBackupError,
+  InvalidCsvError,
   NewerDataError,
   UnreadableDataError,
 } from "../errors";
@@ -379,6 +380,107 @@ describe("importCards", () => {
     await setUp();
     const before = await everything();
     await expect(store().importCards([card()])).rejects.toThrow(DataChangedError);
+    expect(await everything()).toEqual(before);
+  });
+});
+
+describe("planCsvImport", () => {
+  const row = (company: string, role = "Engineer") =>
+    ({ company, role, link: "", notes: "", status: "Saved" }) as const;
+
+  it("counts rows matching a card by company and role, and writes nothing", async () => {
+    await store().addCard(card({ status: "Offer" }));
+    const before = await everything();
+    // Case and outer spaces are ignored; other fields do not matter.
+    expect(
+      await store().planCsvImport([
+        row(" ACME ", "engineer"),
+        row("Acme"),
+        row("Acme", "Designer"),
+        row("Globex"),
+      ]),
+    ).toEqual({ duplicates: 2 });
+    expect(await everything()).toEqual(before);
+  });
+
+  it("refuses more cards than the board has room for", async () => {
+    await store().addCard(card());
+    await insertRow("bad", "Ghosted");
+    await expect(
+      store().planCsvImport(Array.from({ length: 4_999 }, () => row("Globex"))),
+    ).rejects.toThrow(
+      "The board keeps at most 5,000 cards. It has 2 and the file has 4,999.",
+    );
+  });
+
+  it("refuses data this version cannot write", async () => {
+    await sql("UPDATE meta SET data_version = 99");
+    await expect(store().planCsvImport([row("Acme")])).rejects.toThrow(NewerDataError);
+  });
+});
+
+describe("addCards", () => {
+  const many = (count: number, prefix = "new") =>
+    Array.from({ length: count }, (_, i) =>
+      card({ id: `${prefix}-${i}`, company: `Company ${i}` }),
+    );
+
+  it("adds at the end and leaves existing cards as they were", async () => {
+    await store().addCard(card({ notes: "mine", status: "Offer" }));
+    await insertRow("bad", "Ghosted");
+    const before = (await everything()).cards;
+    const token = await store().token();
+
+    const added = await store().addCards(many(250));
+
+    expect(added).not.toBe(token);
+    expect(added).toBe(await store().token());
+    expect((await everything()).cards.slice(0, 2)).toEqual(before);
+    expect(await list()).toEqual([
+      card({ notes: "mine", status: "Offer" }),
+      ...many(250),
+    ]);
+  });
+
+  it("writes nothing when any card fails to be written", async () => {
+    await store().addCard(card());
+    // Fails in the second batch of rows, after the first was inserted.
+    await sql(
+      "CREATE TRIGGER fail AFTER INSERT ON cards WHEN NEW.id = 'new-150' BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+    );
+    const before = await everything();
+    await expect(store().addCards(many(250))).rejects.toThrow();
+    expect(await everything()).toEqual(before);
+  });
+
+  it("adds the same cards only once", async () => {
+    await store().addCards(many(2));
+    const before = await everything();
+    expect(await store().addCards(many(2))).toBe(await store().token());
+    expect(await everything()).toEqual(before);
+  });
+
+  it("adds nothing on a repeat, even when one of the cards was deleted since", async () => {
+    await store().addCards(many(2));
+    await store().deleteCard("new-0", many(2)[0]);
+    await store().addCards(many(2));
+    expect(await list()).toEqual(many(2).slice(1));
+  });
+
+  it("refuses to pass the most cards the board keeps, writing nothing", async () => {
+    await store().addCard(card());
+    const before = await everything();
+    await expect(store().addCards(many(5_000))).rejects.toThrow(InvalidCsvError);
+    expect(await everything()).toEqual(before);
+  });
+
+  it.each([
+    ["from a newer version", "UPDATE meta SET data_version = 99", NewerDataError],
+    ["without the meta row", "DELETE FROM meta", UnreadableDataError],
+  ])("is refused for data %s, writing nothing", async (_, breakIt, error) => {
+    await sql(breakIt);
+    const before = await everything();
+    await expect(store().addCards(many(2))).rejects.toThrow(error);
     expect(await everything()).toEqual(before);
   });
 });

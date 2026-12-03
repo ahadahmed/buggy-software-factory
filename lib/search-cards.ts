@@ -7,7 +7,10 @@ export function searchTerm(value: string | null | undefined): string {
 
 // Cards whose company or role contains the text, ignoring case and outer
 // spaces. Empty text matches all.
-export function searchCards(cards: Card[], text: string): Card[] {
+export function searchCards<T extends Pick<Card, "company" | "role">>(
+  cards: readonly T[],
+  text: string,
+): T[] {
   const term = searchTerm(text);
   return cards.filter(
     (card) =>

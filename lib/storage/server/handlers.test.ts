@@ -196,6 +196,66 @@ describe("importCards", () => {
   });
 });
 
+describe("CSV import", () => {
+  const HEADER = "Company,Role,Status,Link,Notes,Follow-up date";
+  const file = `${HEADER}\r\nAcme,Engineer,Saved,,,\r\nGlobex,Designer,Offer,,,2026-06-14\r\n`;
+  const importId = "3f0c6a52-8d0e-4a3b-9c1d-2b7e5f9a1c04";
+  const acme = { company: "Acme", role: "Engineer", link: "", notes: "", status: "Saved" };
+  const globex = {
+    company: "Globex",
+    role: "Designer",
+    link: "",
+    notes: "",
+    status: "Offer",
+    followUpDate: "2026-06-14",
+  };
+
+  it("says what a file would add, and writes nothing", async () => {
+    await handlers.addCard(card());
+    const before = await rows();
+    expect(await handlers.planCsvImport(file)).toEqual({
+      ok: true,
+      value: { cards: [acme, globex], duplicates: 1 },
+    });
+    expect(await rows()).toEqual(before);
+  });
+
+  it("adds the rows with new ids, keeping the stored cards", async () => {
+    await handlers.addCard(card());
+    expect(await handlers.importCsv(file, importId)).toMatchObject({ ok: true });
+    expect(await handlers.readBoard()).toMatchObject({
+      ok: true,
+      value: {
+        cards: [
+          card(),
+          { ...acme, id: `${importId}-1` },
+          { ...globex, id: `${importId}-2` },
+        ],
+      },
+    });
+  });
+
+  it("checks the file again when it is applied, and says what is wrong", async () => {
+    const bad = `${HEADER}\r\nAcme,Engineer,Saved,,,\r\n,Designer,Offer,,,\r\n`;
+    const expected = {
+      ok: false,
+      error: "invalid-csv",
+      message: "Row 3, column Company: Company is required.",
+    };
+    expect(await handlers.planCsvImport(bad)).toEqual(expected);
+    expect(await handlers.importCsv(bad, importId)).toEqual(expected);
+    expect(await rows()).toEqual([]);
+  });
+
+  it("refuses input that is not text, and an id that is not a UUID", async () => {
+    expect(await handlers.planCsvImport([file])).toEqual(invalid);
+    expect(await handlers.importCsv(5, importId)).toEqual(invalid);
+    expect(await handlers.importCsv(file, "1")).toEqual(invalid);
+    expect(await handlers.importCsv(file, undefined)).toEqual(invalid);
+    expect(await rows()).toEqual([]);
+  });
+});
+
 describe("unexpected failures", () => {
   it("are logged on the server and reach the client as a code only", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});

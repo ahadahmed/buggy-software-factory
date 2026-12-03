@@ -7,6 +7,8 @@ import {
   type BrowserContext,
   type Page,
 } from "@playwright/test";
+import { toCsv } from "../lib/csv";
+import type { Card } from "../lib/storage/types";
 import { localSql, resetLocalDatabase } from "./database";
 
 // Locally (no BASE_URL) the app runs on its own database file, which every
@@ -405,6 +407,86 @@ test("changes nothing when the backup file is invalid", async ({ page }) => {
   await expect(column(page, "Saved").getByText(acme)).toBeVisible();
 });
 
+async function chooseCsv(page: Page, name: string, text: string) {
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    page.getByRole("button", { name: "Import CSV" }).click(),
+  ]);
+  await chooser.setFiles({ name, mimeType: "text/csv", buffer: Buffer.from(text) });
+}
+
+// A card as a CSV row, with names of this test's own.
+const csvCard = (company: string, fields: Partial<Card> = {}): Card => ({
+  id: "",
+  company,
+  role: "Engineer",
+  link: "",
+  notes: "",
+  status: "Saved",
+  ...fields,
+});
+
+test("adds the cards of a CSV file after confirmation", async ({ page }) => {
+  const acme = named("Acme");
+  const formula = named("=Globex");
+  const initech = named("Initech");
+  const notes = 'one, "two"\n=three';
+  await addCard(page, acme, "Engineer");
+  const file = toCsv([
+    csvCard(acme),
+    csvCard(formula, { status: "Offer", notes }),
+    csvCard(initech, { status: "Rejected" }),
+  ]);
+  await page.getByLabel("Show").selectOption("offer");
+
+  await chooseCsv(page, "jobs.csv", `\uFEFF${file}`);
+  const confirm = page.getByRole("alertdialog", { name: "Import CSV?" });
+  await expect(confirm).toContainText("jobs.csv has 3 cards.");
+  await expect(confirm).toContainText(
+    "1 of them has the same company and role as a card already on the board.",
+  );
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  const trigger = page.getByRole("button", { name: "Import CSV" });
+  await expect(trigger).toBeFocused();
+  await expect(page.getByText(formula)).toBeHidden();
+
+  await chooseCsv(page, "jobs.csv", file);
+  await confirm.getByRole("button", { name: "Add 3 cards" }).dblclick();
+  await expect(confirm).toBeHidden();
+  await expect(page.getByRole("status", { name: "CSV import notice" })).toHaveText(
+    "Added 3 cards from jobs.csv.",
+  );
+  await expect(page.getByRole("status", { name: "Filter notice" })).toHaveText(
+    "2 of the 3 imported cards are hidden by the filter.",
+  );
+  await expect(trigger).toBeFocused();
+
+  await page.getByLabel("Show").selectOption("all");
+  await page.reload();
+  await expect(column(page, "Saved").getByText(acme)).toHaveCount(2);
+  await expect(column(page, "Rejected").getByText(initech)).toHaveCount(1);
+  await expect(column(page, "Offer").getByText(formula)).toHaveCount(1);
+  await page.getByRole("button", { name: `Edit ${formula}, Engineer` }).click();
+  await expect(page.getByLabel("Company")).toHaveValue(formula);
+  await expect(page.getByLabel("Notes")).toHaveValue(notes);
+});
+
+test("adds nothing from a CSV file with a wrong row", async ({ page }) => {
+  const acme = named("Acme");
+  const file = toCsv([csvCard(acme), csvCard(named("Globex"), { role: "" })]);
+  await chooseCsv(page, "bad.csv", file);
+  await expect(
+    page.getByRole("alert").filter({
+      hasText:
+        "Could not import bad.csv. Row 3, column Role: Role is required. Nothing was changed.",
+    }),
+  ).toBeVisible();
+  await expect(page.getByRole("alertdialog")).toBeHidden();
+  await page.reload();
+  await loaded(page);
+  await expect(page.getByText(acme)).toBeHidden();
+});
+
 // These replace the whole board or need direct access to the database, so
 // they run only on the local database, never on a shared one.
 test.describe("on the local database only", () => {
@@ -470,6 +552,61 @@ test.describe("on the local database only", () => {
     await addCard(page, "Globex", "Engineer");
     await page.reload();
     await expect(column(page, "Saved").getByText("Globex")).toBeVisible();
+  });
+
+  async function exportCsv(page: Page) {
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Export CSV" }).click(),
+    ]);
+    return readFile(await download.path(), "utf8");
+  }
+
+  async function importCsv(page: Page, text: string, add: string) {
+    await chooseCsv(page, "job-cards.csv", text);
+    const confirm = page.getByRole("alertdialog", { name: "Import CSV?" });
+    await confirm.getByRole("button", { name: add }).click();
+    await expect(confirm).toBeHidden();
+  }
+
+  test("imports its own CSV export into an empty board", async ({ page }) => {
+    await addCard(page, '=Acme, "Inc"', "-Engineer");
+    await page.getByRole("button", { name: "Add card", exact: true }).click();
+    await page.getByLabel("Company").fill("@Globex");
+    await page.getByLabel("Role").fill("+Designer");
+    await page.getByLabel("Posting link").fill("https://example.com/a,b");
+    await page.getByLabel("Notes").fill('\tone, "two"\nthree');
+    await page.getByLabel("Follow-up date").fill("2026-06-14");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("dialog")).toBeHidden();
+    await page.getByRole("button", { name: "Move @Globex, +Designer to" }).click();
+    await page.getByRole("button", { name: "Offer", exact: true }).click();
+    await expect(column(page, "Offer").getByText("@Globex")).toBeVisible();
+    const exported = await exportCsv(page);
+
+    await resetLocalDatabase();
+    await page.reload();
+    await expect(
+      page.getByRole("button", { name: "Add your first card" }),
+    ).toBeVisible();
+    await importCsv(page, exported, "Add 2 cards");
+    await expect(column(page, "Offer").getByText("@Globex")).toBeVisible();
+    expect(await exportCsv(page)).toBe(exported);
+  });
+
+  // Close to the largest file accepted, to check that the real server takes a
+  // request of that size.
+  test("imports a long CSV file", async ({ page }) => {
+    const long = toCsv(
+      Array.from({ length: 100 }, (_, i) =>
+        csvCard(`Company ${i}`, { notes: 'say "x"\n'.repeat(590) }),
+      ),
+    );
+    const sent = Buffer.byteLength(JSON.stringify(long));
+    expect(sent).toBeGreaterThan(850_000);
+    expect(sent).toBeLessThan(900_000);
+    await importCsv(page, long, "Add 100 cards");
+    await expect(column(page, "Saved").getByRole("listitem")).toHaveCount(100);
   });
 
   test("imports this browser's earlier cards once, and keeps them", async ({
