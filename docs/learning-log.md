@@ -421,10 +421,10 @@ export default defineConfig({
 - Changed in the workflow because of it: none.
 - Would do differently: chase a flaky test the first time it fails.
 
-## Remove personal career wording (2026-12-10)
+## #109 Remove personal career wording (2026-12-10)
 
 - Asked for: find and remove text written for the author's own job search, since the repository is public.
 - Claude did: searched tracked files, branches, history and GitHub titles; removed the README section and reworded the learning log.
-- I had to correct: nothing yet.
+- I had to correct: the fix sat committed but unpushed in a worktree; the user found the section still in the README.
 - Changed in the workflow because of it: none.
-- Would do differently: keep personal-use notes out of the public repository from the start.
+- Would do differently: keep personal-use notes out of the public repository from the start, and open the PR in the same session.
