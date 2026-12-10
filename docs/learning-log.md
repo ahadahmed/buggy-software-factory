@@ -271,7 +271,7 @@ Recorded 2026-12-02. These are the user's prompts from one session, quoted as ty
 
 What made this work: a handover file, repo rules in AGENTS.md, a stated merge flow, and short corrections when a step was missed. The permission rules needed a second pass: the first version was set only in the repo and did not cover file edits.
 
-## Playwright setup (reference for resume writing)
+## Playwright setup (facts)
 
 Facts that can be claimed:
 - 6 end-to-end tests added in #38 (add, edit, delete, validation, menu move, drag, layout at 375px and 1280px). #14 adds a 7th for the filter.
@@ -358,9 +358,9 @@ export default defineConfig({
 - Changed in the workflow because of it: none.
 - Would do differently: check the integration's environments and branching options before the first push after adding a database.
 
-## #19 README, resume wording and public-repo decision (2026-12-03)
+## #19 README and public-repo decision (2026-12-03)
 
-- Asked for: README, resume wording from traceable numbers, record the public-repo decision, no personal data in files.
+- Asked for: README, wording from traceable numbers, record the public-repo decision, no personal data in files.
 - Claude did: rewrote the stale README parts, counted 10 features and 22 reviewer findings, redacted two quoted prompts above, and installed the plugin into an empty configuration directory.
 - I had to correct: asked that no email or personal information go into any document in the repo.
 - Changed in the workflow because of it: the handover now carries that rule.
@@ -420,3 +420,11 @@ export default defineConfig({
 - I had to correct: nothing from the user.
 - Changed in the workflow because of it: none.
 - Would do differently: chase a flaky test the first time it fails.
+
+## #109 Remove personal career wording (2026-12-10)
+
+- Asked for: find and remove text written for the author's own job search, since the repository is public.
+- Claude did: searched tracked files, branches, history and GitHub titles; removed the README section and reworded the learning log.
+- I had to correct: the fix sat committed but unpushed in a worktree; the user found the section still in the README.
+- Changed in the workflow because of it: none.
+- Would do differently: keep personal-use notes out of the public repository from the start, and open the PR in the same session.

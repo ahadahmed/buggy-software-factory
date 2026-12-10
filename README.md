@@ -13,7 +13,7 @@ Status: the app, the workflow, the plugin and the audit fixes in [docs/fix-plan.
 
 1. Build a working job tracker, kept deliberately small.
 2. Show an AI-native development workflow in Claude Code: a feature request goes in, and a tested, reviewed change comes out.
-3. Keep an honest record of what the workflow got wrong (`docs/miss-log.md`), so the README and resume claims are backed by real numbers.
+3. Keep an honest record of what the workflow got wrong (`docs/miss-log.md`), so the README's claims are backed by real numbers.
 4. Package the workflow as a plugin that installs in a clean project.
 
 Non-goals: login, multi-user support, email integration. Anything that does not serve goals 1 to 4 goes to the backlog.
@@ -164,7 +164,7 @@ This was the planned order. The number in each issue title is its place in it. A
 | 17 | [#12 Package the skill, subagent and hook as a plugin](../../issues/12) | 5 Decisions and release |
 | 18 | [#18 Decide the access model for the shared database](../../issues/18) | 5 Decisions and release |
 | 19 | [#17 Run 4: move storage to Turso (libSQL) with Drizzle](../../issues/17) | 4 Feature runs |
-| 20 | [#19 README, resume wording and public-repo decision](../../issues/19) | 5 Decisions and release |
+| 20 | [#19 README and public-repo decision](../../issues/19) | 5 Decisions and release |
 | 21 | [#20 Backlog: search, CSV import, JSON backup and restore, card timeline, stats](../../issues/20) | 6 Backlog |
 
 Steps 01 to 06 are built by hand with Claude Code's help. Step 05 and 06 give the workflow real code to be written against. Steps 07 to 10 build the workflow and the logs. From step 11 on, every feature goes through the full workflow, so the logs have data from the first feature.
@@ -229,12 +229,6 @@ Decided on 2026-12-03 (#19): the repository stays public, as it currently is.
 - Field lengths (for example 500 characters for company and role, 20,000 for notes) are set once in `lib/card-schema.ts`, for the form and the server.
 - Every change is conditional on what the board showed, so a stale view, in this or another browser, is refused instead of overwriting a newer change. Boards check for changes every 5 seconds while visible, and on focus.
 
-## Resume wording
-
-> Software Factory: agentic development workflow built with Claude Code (skill, reviewer subagent, test hook, plugin); 10 features shipped to a Vercel app, with 22 problems found by the reviewer subagent in them and fixed (self-graded).
-
-The counting is in [How it has performed](#how-it-has-performed). Leave out any number you did not measure.
-
 ## Tracking what you learn
 
 Two files, both started in step 10 and updated at the end of every feature:
@@ -243,8 +237,6 @@ Two files, both started in step 10 and updated at the end of every feature:
 - `docs/learning-log.md`: one entry per feature, five lines: what I asked for, what Claude did, what I had to correct, what I changed in the workflow because of it, what I would do differently.
 
 Keep numbers per feature in a small table at the top of the learning log: time spent, iterations before tests passed, reviewer findings (real and false), manual fixes. Record them while you work, not afterwards.
-
-Resume story, in this order: the problem (agent output was inconsistent), the system (skill, reviewer, hook, plugin), the evidence (numbers from the logs, before and after a workflow change), and one concrete failure you found and fixed. A named failure with a fix is more credible than a count of features shipped.
 
 ## End-to-end tests
 
